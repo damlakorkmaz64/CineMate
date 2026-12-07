@@ -111,26 +111,31 @@ def run(n_val: int = 1500, n_test: int = 4000) -> dict:
     # --- hybrid: z(SVD) + a*z(content) + b*z(log pop); tune (a, b) on validation users only,
     #     separately for warm profiles and cold-start profiles (first 5 ratings)
     Q = factors[("rating", 64)]
+    COLD_POP_CAP = 4.0
 
     def comps(cases):
         return [(zscore(svd_scores(Q, it, user_vector(it, ra))), zscore(content_scores(C, it, ra)), zscore(np.log1p(pop)), it) for it, ra, _ in cases]
 
-    def tune(cases, label):
+    def tune(cases, label, pop_cap=None):
+        """Grid search on validation NDCG. `pop_cap` is a product constraint: on 5-rating profiles NDCG keeps
+        rising with the popularity weight (MovieLens targets are popularity-biased), which would turn
+        cold-start into a generic top chart and drown genre choices and the explorer mode. We take the best
+        weights with pop_w <= pop_cap and report the unconstrained optimum next to it (MODEL_REPORT.md)."""
         cs = comps(cases)
         best, best_ndcg, grid = (0, 0), -1.0, []
-        for a in (0.0, 0.25, 0.5, 0.75, 1.0):
-            for b in (0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.5):
+        for a in (0.0, 0.25, 0.5, 1.0, 1.5, 2.0):
+            for b in (0.0, 0.25, 0.5, 0.75, 1.0, 1.5, 2.5, 4.0, 6.0, 10.0):
                 recs = [topk(s1 + a * s2 + b * s3, it) for s1, s2, s3, it in cs]
                 nd = metrics(recs, cases, C, pop_prob, n_items)["ndcg@10"]
                 grid.append({"profile": label, "content_w": a, "pop_w": b, "val_ndcg@10": round(nd, 4)})
-                if nd > best_ndcg:
+                if nd > best_ndcg and (pop_cap is None or b <= pop_cap):
                     best, best_ndcg = (a, b), nd
         print(f"[eval] {label} hybrid best on validation: content_w={best[0]} pop_w={best[1]} ndcg={best_ndcg:.4f}")
         return best, grid
 
     (a, b), grid = tune(val, "warm")
     val_cold = [(it[:5], ra[:5], rel) for it, ra, rel in val if len(it) >= 5]
-    (ca, cb), grid_cold = tune(val_cold, "cold")
+    (ca, cb), grid_cold = tune(val_cold, "cold", pop_cap=COLD_POP_CAP)
     grid += grid_cold
     hyb = lambda it, ra: zscore(svd_scores(Q, it, user_vector(it, ra))) + a * zscore(content_scores(C, it, ra)) + b * zscore(np.log1p(pop))
     hyb_cold = lambda it, ra: zscore(svd_scores(Q, it, user_vector(it, ra))) + ca * zscore(content_scores(C, it, ra)) + cb * zscore(np.log1p(pop))

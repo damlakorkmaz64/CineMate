@@ -106,6 +106,10 @@ def compatibility(a: TasteProfile, b: TasteProfile) -> dict:
     weights = dict(WEIGHTS)
     if agree is not None:
         weights["agreement"] *= n_common / (n_common + 8)  # significance weighting (Herlocker et al.)
+    # Liked-overlap is only informative when the two have actually seen some of the same films; with
+    # little co-watching a 0 would just penalise people with the same taste who watched different films.
+    seen_common = len(a.taste.seen & b.taste.seen)
+    weights["liked_jacc"] *= seen_common / (seen_common + 8)
     raw_w = {k: weights[k] for k, v in comps.items() if v is not None}
     total = sum(raw_w.values())
     raw = sum(comps[k] * w for k, w in raw_w.items()) / total if total else 0.5

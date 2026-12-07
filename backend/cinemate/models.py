@@ -5,12 +5,29 @@ from datetime import date, datetime, timezone
 
 from sqlalchemy import JSON, Boolean, CheckConstraint, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.types import TypeDecorator
 
 from .db import Base
 
 
 def now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+class UTCDateTime(TypeDecorator):
+    """Stores UTC; always returns timezone-aware UTC datetimes (SQLite drops tzinfo on read)."""
+    impl = DateTime(timezone=True)
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        if value is not None and value.tzinfo is not None:
+            value = value.astimezone(timezone.utc)
+        return value
+
+    def process_result_value(self, value, dialect):
+        if value is not None and value.tzinfo is None:
+            value = value.replace(tzinfo=timezone.utc)
+        return value
 
 
 class Movie(Base):
@@ -61,7 +78,7 @@ class User(Base):
     onboarded: Mapped[bool] = mapped_column(Boolean, default=False)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)  # seeded community profile (MovieLens taste)
     token_version: Mapped[int] = mapped_column(Integer, default=0)  # bump to revoke all sessions
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
 
 
 class UserMovie(Base):
@@ -78,7 +95,7 @@ class UserMovie(Base):
     watchlist: Mapped[bool] = mapped_column(Boolean, default=False)
     not_interested: Mapped[bool] = mapped_column(Boolean, default=False)
     review: Mapped[str | None] = mapped_column(Text)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now, onupdate=now)
     movie: Mapped[Movie] = relationship(lazy="joined")
 
 
@@ -89,7 +106,7 @@ class MovieList(Base):
     name: Mapped[str] = mapped_column(String(80))
     description: Mapped[str] = mapped_column(String(500), default="")
     is_public: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
     items: Mapped[list["MovieListItem"]] = relationship(cascade="all, delete-orphan", order_by="MovieListItem.position")
 
 
@@ -110,7 +127,7 @@ class Swipe(Base):
     from_user: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     to_user: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     liked: Mapped[bool] = mapped_column(Boolean)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
 
 
 class Match(Base):
@@ -121,7 +138,7 @@ class Match(Base):
     user_b: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     compatibility: Mapped[float] = mapped_column(Float, default=0)
     active: Mapped[bool] = mapped_column(Boolean, default=True)  # false after unmatch/block
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
 
 
 class Message(Base):
@@ -132,8 +149,8 @@ class Message(Base):
     sender_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     body: Mapped[str] = mapped_column(String(2000))
     movie_id: Mapped[int | None] = mapped_column(ForeignKey("movies.id"))  # optional shared film card
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
-    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
+    read_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class SharedWatchlistItem(Base):
@@ -144,7 +161,7 @@ class SharedWatchlistItem(Base):
     movie_id: Mapped[int] = mapped_column(ForeignKey("movies.id"))
     added_by: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     watched: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
     movie: Mapped[Movie] = relationship(lazy="joined")
 
 
@@ -154,7 +171,7 @@ class Block(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     blocker_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     blocked_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
 
 
 class Report(Base):
@@ -165,7 +182,7 @@ class Report(Base):
     reason: Mapped[str] = mapped_column(String(40))
     details: Mapped[str] = mapped_column(String(1000), default="")
     status: Mapped[str] = mapped_column(String(20), default="open")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
 
 
 class RecEvent(Base):
@@ -176,4 +193,4 @@ class RecEvent(Base):
     movie_id: Mapped[int] = mapped_column(ForeignKey("movies.id"))
     event: Mapped[str] = mapped_column(String(16))
     query: Mapped[str | None] = mapped_column(String(300))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)

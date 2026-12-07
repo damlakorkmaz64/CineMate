@@ -71,9 +71,27 @@ async def security_middleware(request: Request, call_next):
     return resp
 
 
+def _tr_error(e: dict) -> str:
+    """Turkish messages for Pydantic's built-in validation errors (custom validators are already Turkish)."""
+    t, ctx, field = e.get("type", ""), e.get("ctx") or {}, str(e["loc"][-1]) if e.get("loc") else ""
+    if t == "value_error":
+        msg = str(e["msg"]).replace("Value error, ", "")
+        return "Geçerli bir e-posta adresi gir" if "email address" in msg else msg
+    return {
+        "missing": f"Zorunlu alan eksik: {field}",
+        "string_too_short": f"En az {ctx.get('min_length')} karakter olmalı",
+        "string_too_long": f"En fazla {ctx.get('max_length')} karakter olabilir",
+        "too_long": f"En fazla {ctx.get('max_length')} öğe seçilebilir",
+        "date_from_datetime_parsing": "Geçerli bir tarih gir", "date_parsing": "Geçerli bir tarih gir",
+        "greater_than_equal": f"En az {ctx.get('ge')} olmalı", "less_than_equal": f"En fazla {ctx.get('le')} olabilir",
+        "int_parsing": "Sayı olmalı", "float_parsing": "Sayı olmalı", "literal_error": "Geçersiz seçenek",
+        "string_pattern_mismatch": "Geçersiz değer",
+    }.get(t, "Geçersiz istek")
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_handler(_: Request, exc: RequestValidationError):
-    errs = [{"field": ".".join(str(x) for x in e["loc"][1:]), "message": str(e["msg"]).replace("Value error, ", "")} for e in exc.errors()]
+    errs = [{"field": ".".join(str(x) for x in e["loc"][1:]), "message": _tr_error(e)} for e in exc.errors()]
     return JSONResponse({"detail": errs[0]["message"] if errs else "Geçersiz istek", "errors": errs}, status_code=422)
 
 

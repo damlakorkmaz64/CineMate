@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import and_, case, func, select
 from sqlalchemy.orm import Session
 
+from ..config import poster
 from ..db import get_db
 from ..deps import catalog, current_user, load_taste, user_from_token
 from ..ml.catalog import Catalog
@@ -20,7 +21,7 @@ router = APIRouter(prefix="/api/movies", tags=["movies"])
 
 
 def movie_card(m: Movie) -> dict:
-    return {"id": m.id, "title": m.title, "year": m.year, "poster_url": m.poster_url, "genres": m.genres,
+    return {"id": m.id, "title": m.title, "year": m.year, "poster_url": poster(m.poster_url), "genres": m.genres,
             "runtime": m.runtime, "rating": round(m.bayes_rating, 2)}
 
 

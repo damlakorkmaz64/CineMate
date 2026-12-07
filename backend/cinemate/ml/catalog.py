@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ..config import EMBED_MODEL, MODEL_DIR, PROCESSED_DIR
+from ..config import EMBED_MODEL, MODEL_DIR, PROCESSED_DIR, poster
 
 
 class Embedder:
@@ -89,7 +89,7 @@ class Catalog:
     def movie_brief(self, i: int) -> dict:
         r = self.movies.iloc[i]
         return {"id": int(r.movie_id), "title": r.title, "year": None if pd.isna(r.year) else int(r.year),
-                "poster_url": r.poster_url, "genres": list(r.genres), "runtime": None if pd.isna(r.runtime) else int(r.runtime)}
+                "poster_url": poster(r.poster_url), "genres": list(r.genres), "runtime": None if pd.isna(r.runtime) else int(r.runtime)}
 
 
 _catalog: Catalog | None = None

@@ -12,7 +12,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from fastapi import HTTPException, Request
 
-from .config import ACCESS_TOKEN_MINUTES, JWT_ALGORITHM, SECRET_KEY
+from .config import ACCESS_TOKEN_MINUTES, JWT_ALGORITHM, RATE_LIMIT_MULTIPLIER, SECRET_KEY
 
 _ph = PasswordHasher()  # Argon2id, OWASP-recommended parameters by default
 COOKIE_NAME = "cinemate_session"
@@ -90,5 +90,5 @@ def client_ip(request: Request) -> str:
 
 def rate_limit(bucket: str, limit: int, window: float = 60.0):
     def dep(request: Request) -> None:
-        limiter.check(f"{bucket}:{client_ip(request)}", limit, window)
+        limiter.check(f"{bucket}:{client_ip(request)}", limit * RATE_LIMIT_MULTIPLIER, window)
     return dep

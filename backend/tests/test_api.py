@@ -121,6 +121,12 @@ def test_onboarding_and_recommendations(client):
     ratings = {str(FIRST + i): 5 for i in range(4, 40, 10)} | {str(FIRST + 2): 4}
     r = client.post("/api/me/onboarding", json={"ratings": ratings, "favorites": [FIRST], "fav_genres": ["Sci-Fi"]})
     assert r.status_code == 200 and client.get("/api/auth/me").json()["onboarded"]
+    # regression: a film that is both rated and favourited in the same request must not be inserted twice
+    r = client.post("/api/me/onboarding", json={"ratings": {str(FIRST + 70): 5, str(FIRST + 71): 4, str(FIRST + 72): 4, str(FIRST + 73): 3, str(FIRST + 74): 5},
+                                                "favorites": [FIRST + 70]})
+    assert r.status_code == 200, r.text
+    # a favourite counts once: 4 unique films is still too few
+    assert client.post("/api/me/onboarding", json={"ratings": {str(FIRST + i): 4 for i in range(80, 84)}, "favorites": [FIRST + 80]}).status_code == 422
     res = client.post("/api/recommendations", json={"query": "iki saatten kısa bilim kurgu", "limit": 5}).json()
     assert res["items"] and all("Sci-Fi" in m["genres"] and m["runtime"] <= 120 for m in res["items"])
     watched = {int(k) for k in ratings} | {FIRST}
@@ -176,6 +182,8 @@ def test_full_match_and_message_flow(client, app_ready):
         assert pushed["type"] == "message" and pushed["message"]["body"].startswith("Merhaba")
     hist = b_client.get(f"/api/matches/{mid}/messages").json()
     assert len(hist) == 1 and not hist[0]["mine"]
+    # timestamps are serialized timezone-aware (regression: SQLite dropped tzinfo -> clients misread as local time)
+    assert hist[0]["created_at"].endswith("+00:00")
     assert b_client.get("/api/matches").json()[0]["unread"] == 1
     b_client.post(f"/api/matches/{mid}/read")
     assert b_client.get("/api/matches").json()[0]["unread"] == 0

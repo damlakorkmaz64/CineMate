@@ -19,6 +19,10 @@ from .catalog import Catalog
 from .models import mmr, zscore
 from .query_parser import Intent, fold, parse
 
+GENRE_TR = {"Action": "Aksiyon", "Adventure": "Macera", "Animation": "Animasyon", "Children": "Aile", "Comedy": "Komedi", "Crime": "Suç",
+            "Documentary": "Belgesel", "Drama": "Dram", "Fantasy": "Fantastik", "Film-Noir": "Kara Film", "Horror": "Korku", "IMAX": "IMAX",
+            "Musical": "Müzikal", "Mystery": "Gizem", "Romance": "Romantik", "Sci-Fi": "Bilim Kurgu", "Thriller": "Gerilim", "War": "Savaş",
+            "Western": "Western"}
 NOISY_TAG = re.compile(r"^(author:|afi|imdb top|oscar|criterion|tumey|best of|\d{4}$|bad |boring|awful|stupid|predictable|overrated|good$|great$|excellent$|masterpiece$)")
 
 
@@ -359,7 +363,7 @@ def reasons(cat: Catalog, i: int, t: UserTaste, pers: Personal, qr: QueryRelevan
     if not out and t.fav_genres:
         g = [x for x in cat.movies.genres.iat[i] if x in t.fav_genres]
         if g:
-            out.append({"type": "genre", "text": f"Favori türün: {g[0]}"})
+            out.append({"type": "genre", "text": f"Favori türün: {GENRE_TR.get(g[0], g[0])}"})
     if not out:
         out.append({"type": "quality", "text": f"İzleyici puanı {cat.bayes[i]:.1f}/5"})
     return out[:3]
@@ -417,15 +421,17 @@ def joint_recommend(cat: Catalog, a: UserTaste, b: UserTaste, names: tuple[str, 
 def _joint_reasons(cat: Catalog, i: int, a: UserTaste, b: UserTaste, names: tuple[str, str]) -> list[dict]:
     out = []
     for who, t in zip(names, (a, b)):
+        you = who == "Sen"  # second-person grammar for the viewer
         liked = [j for j in t.liked if j < cat.n]
         text = None
         if liked:
             sims = cat.content[liked] @ cat.content[i]
             j = int(np.argmax(sims))
             if sims[j] > 0.55:
-                text = f"{who}: sevdiği “{cat.titles[liked[j]]}” filmine benziyor"
+                text = f"{who}: {'sevdiğin' if you else 'sevdiği'} “{cat.titles[liked[j]]}” filmine benziyor"
         if text is None:
             g = [x for x in cat.movies.genres.iat[i] if x in t.fav_genres]
-            text = f"{who}: favori türü {g[0]}" if g else f"{who}: zevk profiline uygun"
+            fav = "favori türün" if you else "favori türü"
+            text = f"{who}: {fav} {GENRE_TR.get(g[0], g[0])}" if g else f"{who}: zevk {'profiline' if you else 'profiline'} uygun"
         out.append({"type": "joint", "text": text})
     return out

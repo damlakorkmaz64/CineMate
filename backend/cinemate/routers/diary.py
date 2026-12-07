@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from ..config import poster
 from ..db import get_db
 from ..deps import current_user
 from ..models import Movie, MovieList, MovieListItem, User, UserMovie
@@ -25,6 +26,7 @@ def _get_or_create(db: Session, user_id: int, movie_id: int) -> UserMovie:
     if e is None:
         e = UserMovie(user_id=user_id, movie_id=movie_id)
         db.add(e)
+        db.flush()  # make the pending row visible to later lookups in the same request (autoflush is off)
     return e
 
 
@@ -103,7 +105,7 @@ def diary_page(db: Session, user_id: int, kind: str, sort: str, page: int, size:
 
 @router.post("/onboarding")
 def onboarding(body: OnboardingIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    if len(body.ratings) + len(body.favorites) < 5:
+    if len({int(k) for k in body.ratings} | set(body.favorites)) < 5:
         raise HTTPException(422, "Sana iyi öneriler sunabilmemiz için en az 5 film puanla")
     for mid, r in body.ratings.items():
         apply_update(db, user, int(mid), EntryUpdate(rating=r))
@@ -119,7 +121,7 @@ def onboarding(body: OnboardingIn, user: User = Depends(current_user), db: Sessi
 # ---------------- lists
 def list_out(lst: MovieList, full: bool = False) -> dict:
     d = {"id": lst.id, "name": lst.name, "description": lst.description, "is_public": lst.is_public, "count": len(lst.items),
-         "posters": [i.movie.poster_url for i in lst.items[:4]]}
+         "posters": [poster(i.movie.poster_url) for i in lst.items[:4]]}
     if full:
         d["items"] = [movie_card(i.movie) for i in lst.items]
     return d

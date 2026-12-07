@@ -1,0 +1,57 @@
+# Progress log
+
+Updated after each phase. Newest first.
+
+## 2026-12-07 — Phases 6–8: tests, evaluation reports, documentation
+
+**Done**
+* Full enrichment finished (Wikidata + Wikipedia for 13,816 films): overview 98.5%, poster 97.6%,
+  runtime 95.3%, director 98.9%. Data rebuilt, models retrained, multilingual embeddings built, DB reloaded.
+* Recommender evaluation re-run with a wider weight grid: warm hybrid NDCG@10 **0.1395** (popularity
+  baseline 0.0737, PureSVD 0.1334). Cold-start popularity weight capped by product rule (documented): 87% of
+  popularity's NDCG with 52× coverage.
+* New **synthetic matching benchmark** (`ml/evaluate_matching.py`, taste-twin splits, SVD retrained without
+  the evaluated users). It found and fixed a bias: like-minded users with different watched films were
+  penalised by the liked-overlap component (disjoint-split MRR 0.34 → 0.73 on a 40-user smoke run).
+* Frontend tests: Vitest (17) and Playwright E2E on local Edge, desktop and mobile (12). Real-data pytest
+  suite (7) added. All suites green; see TEST_REPORT.md.
+* Bugs found and fixed by tests: onboarding 500 (rated + favourite), timezone-less timestamps, star widget
+  0.5★ vs. API 1–5, keyboard clear at 5★, rating race on the film page, missing accessible name on the
+  mobile "Öner" button, English genre names in demo bios, Turkish grammar in joint reasons.
+* `CINEMATE_SHOW_POSTERS` switch (posters are Wikimedia fair-use hotlinks; turn off for public deployment).
+* `requirements.txt` and `requirements-dev.txt` added (pinned).
+* Docs written: README, CLAUDE, PROJECT_PLAN, ARCHITECTURE, DATA_SOURCES, MODEL_REPORT, API_DOCUMENTATION,
+  TEST_REPORT, PROGRESS.
+
+## 2026-12-07 — Phase 5: frontend
+
+* React 19 + Vite 6 SPA, all 16 pages, dark cinematic design system, mobile tab bar, touch and keyboard
+  swipe deck, WebSocket chat with typing and read receipts, loading, empty and error states throughout.
+* Manual browser walk-through: register → onboarding → home → NL recommendations → friend deck → match →
+  joint recommendations → messages → settings, on desktop and mobile.
+
+## 2026-12-06 — Phases 3–4: matching and API
+
+* Compatibility score (agreement with significance weighting, taste and CF vectors, genres, people,
+  discovery) with a confidence shrink; joint recommendations (least misery + average).
+* FastAPI backend: auth, diary, lists, stats, recommendations, discovery, matches, messaging + WebSocket,
+  shared watchlist, block/report, privacy, export and delete; security middleware. 49 tests.
+* Optional demo community from real anonymous MovieLens histories (badged, removable).
+
+## 2026-12-06 — Phases 1–2: data and recommender
+
+* Reproducible, resumable ETL: MovieLens 25M (MD5-verified), Wikidata SPARQL, Wikipedia API, cleaning,
+  dedup, ID mapping, quality report.
+* Content (genome PCA), PureSVD, baselines; hybrid tuned on validation users; NL parser (TR/EN); semantic
+  search; MMR; serendipity; explanations; strong-generalisation evaluation.
+
+## Next steps
+
+1. **Use in-app feedback:** periodic retraining that adds CineMate users' ratings to the SVD and uses
+   `rec_events` (opened, saved, dismissed) as implicit signal; an A/B switch for blend weights.
+2. **Newer films:** a text-only content path (embeddings of the Wikipedia overview) for films without a tag
+   genome, and catalogue growth via Wikidata.
+3. Optional TMDB enricher when the user supplies a free key (more posters, plots).
+4. Moderation view for reports; e-mail verification (needs an SMTP server, so it stays optional).
+5. Measure real matching quality from in-app signals (mutual likes, conversations) instead of the synthetic proxy.
+6. Deployment profile: PostgreSQL + Redis (rate limiter, WebSocket fan-out), HTTPS with `CINEMATE_COOKIE_SECURE=1`.
