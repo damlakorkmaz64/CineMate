@@ -22,6 +22,10 @@ _TMP = Path(tempfile.mkdtemp(prefix="cinemate-test-"))
 os.environ["CINEMATE_DATA_DIR"] = str(_TMP)
 os.environ["CINEMATE_SECRET_KEY"] = "test-secret-key-not-for-production-0123456789"
 os.environ["CINEMATE_DEMO_AUTO_LIKE"] = "1"
+# Run the same suite on PostgreSQL (as in production) by pointing this at an EMPTY, disposable database:
+#   CINEMATE_TEST_DATABASE_URL=postgresql://... pytest -q      (all its tables are dropped first)
+if os.getenv("CINEMATE_TEST_DATABASE_URL"):
+    os.environ["CINEMATE_DATABASE_URL"] = os.environ["CINEMATE_TEST_DATABASE_URL"]
 
 TAGS = ["twist ending", "psychological", "funny", "feel-good", "dark", "atmospheric", "space", "time travel", "strong female lead",
         "romantic", "violent", "depressing", "heist", "family", "visually appealing", "slow"]
@@ -101,6 +105,10 @@ def cat():
 @pytest.fixture(scope="session")
 def app_ready(cat):
     from cinemate.etl.load_db import load
+    if os.getenv("CINEMATE_TEST_DATABASE_URL"):
+        from cinemate import models  # noqa: F401
+        from cinemate.db import Base, engine
+        Base.metadata.drop_all(engine)
     load()
     from cinemate.main import app
     return app
@@ -138,7 +146,7 @@ def real_cat():
         pytest.skip("real artefacts not built (run python -m cinemate.pipeline)")
     from cinemate.ml.catalog import Embedder, load_catalog
     return load_catalog(REAL_DATA / "processed", REAL_DATA / "models",
-                        embedder=Embedder(cache_dir=REAL_DATA / "models" / "fastembed") if (REAL_DATA / "models" / "text_emb.npy").exists() else None)
+                        embedder=Embedder(cache_dir=REAL_DATA / "models" / "fastembed", split_dir=REAL_DATA / "models" / "query_encoder") if (REAL_DATA / "models" / "text_emb.npy").exists() else None)
 
 
 def pytest_sessionfinish(session, exitstatus):

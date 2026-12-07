@@ -93,8 +93,8 @@ def list_entries(kind: str = Query("watched", pattern="^(watched|watchlist|favor
 def diary_page(db: Session, user_id: int, kind: str, sort: str, page: int, size: int) -> dict:
     cond = {"watched": UserMovie.watched.is_(True), "watchlist": UserMovie.watchlist.is_(True), "favorites": UserMovie.favorite.is_(True),
             "rated": UserMovie.rating.is_not(None), "reviews": UserMovie.review.is_not(None), "not_interested": UserMovie.not_interested.is_(True)}[kind]
-    order = {"recent": [UserMovie.watched_on.desc(), UserMovie.updated_at.desc()], "rating": [UserMovie.rating.desc()],
-             "title": [Movie.title.asc()], "year": [Movie.year.desc()]}[sort]
+    order = {"recent": [UserMovie.watched_on.desc().nulls_last(), UserMovie.updated_at.desc()],
+             "rating": [UserMovie.rating.desc().nulls_last()], "title": [Movie.title.asc()], "year": [Movie.year.desc().nulls_last()]}[sort]
     if kind != "watched" and sort == "recent":
         order = [UserMovie.updated_at.desc()]
     base = select(UserMovie).join(Movie, Movie.id == UserMovie.movie_id).where(UserMovie.user_id == user_id, cond)

@@ -1,0 +1,4 @@
+# Python dependencies for the Vercel Function (api/index.py). Same pins as the Docker image, plus onnx,
+# which builds the low-memory query encoder from the public model on cold start.
+-r backend/requirements-prod.txt
+onnx==1.23.2

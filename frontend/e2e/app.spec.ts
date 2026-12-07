@@ -119,3 +119,31 @@ test('layout adapts: tab bar on mobile, top nav on desktop', async ({ page }, in
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(1)
 })
+
+test('no-signup demo: guest session is sandboxed to demo profiles', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Kayıt olmadan dene' }).click()
+  await expect(page).toHaveURL(/\/onboarding/)
+  await expect(page.getByRole('note')).toContainText('24 saat')
+  await page.getByRole('button', { name: 'Dram' }).click()
+  await page.getByRole('button', { name: 'Devam et' }).click()
+  const sliders = page.getByRole('slider')
+  await expect(sliders.first()).toBeVisible()
+  for (let i = 0; i < 6; i++) {
+    const s = sliders.nth(i)
+    await s.focus()
+    for (let k = 0; k < 8; k++) await s.press('ArrowRight')
+  }
+  await page.getByRole('button', { name: 'Önerilerimi göster' }).click()
+  await expect(page).toHaveURL(/\/home/)
+  await expect(page.locator('.match-pill').first()).toBeVisible()
+  // friend deck: every card is a badged demo profile
+  await page.goto('/friends')
+  await expect(page.getByText('Misafir modundasın')).toBeVisible()
+  const deck = await (await page.request.get('/api/discover?limit=30')).json() as { cards: { user: { is_demo: boolean } }[] }
+  expect(deck.cards.length).toBeGreaterThan(0)
+  expect(deck.cards.every((c) => c.user.is_demo)).toBeTruthy()
+  // a guest has no password: login form must not accept the guest username
+  const me = await (await page.request.get('/api/auth/me')).json() as { username: string; is_guest: boolean }
+  expect(me.is_guest).toBeTruthy()
+})

@@ -1,0 +1,15 @@
+# never upload local data, secrets or build leftovers to Vercel
+data/
+deploy_bundle/
+.venv/
+.env
+.env.*
+!.env.example
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+**/__pycache__/
+backend/.pytest_cache/
+*.db
+*.log

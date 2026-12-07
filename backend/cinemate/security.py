@@ -1,6 +1,8 @@
 """Password hashing (Argon2id), JWT session tokens, rate limiting and input sanitising."""
 from __future__ import annotations
 
+import ipaddress
+import os
 import re
 import threading
 import time
@@ -12,19 +14,27 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from fastapi import HTTPException, Request
 
-from .config import ACCESS_TOKEN_MINUTES, JWT_ALGORITHM, RATE_LIMIT_MULTIPLIER, SECRET_KEY
+from .config import ACCESS_TOKEN_MINUTES, JWT_ALGORITHM, PROXY_HOPS, RATE_LIMIT_MULTIPLIER, SECRET_KEY, TRUST_PROXY, CLIENT_IP_HEADER
 
 _ph = PasswordHasher()  # Argon2id, OWASP-recommended parameters by default
 COOKIE_NAME = "cinemate_session"
+# Each Argon2id hash/verify deliberately uses 64 MiB of RAM. Without a cap, a burst of concurrent sign-ups
+# or logins would multiply that (12 at once measured ~1 GB) and kill a 512 MB container. Two at a time
+# bounds it to ~128 MiB; extra requests wait briefly instead of crashing the server.
+_KDF_SLOTS = threading.BoundedSemaphore(int(os.getenv("CINEMATE_KDF_CONCURRENCY", "2")))
 
 
 def hash_password(pw: str) -> str:
-    return _ph.hash(pw)
+    with _KDF_SLOTS:
+        return _ph.hash(pw)
 
 
 def verify_password(pw: str, hashed: str) -> bool:
+    if not hashed.startswith("$argon2"):
+        return False  # marker of an account that cannot log in (demo / guest); no KDF work needed
     try:
-        return _ph.verify(hashed, pw)
+        with _KDF_SLOTS:
+            return _ph.verify(hashed, pw)
     except (VerifyMismatchError, VerificationError, InvalidHashError):
         return False
 
@@ -84,8 +94,30 @@ class RateLimiter:
 limiter = RateLimiter()
 
 
-def client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+def _ip(value: str | None) -> str | None:
+    try:
+        return str(ipaddress.ip_address((value or "").strip()))
+    except ValueError:
+        return None
+
+
+def client_ip(request) -> str:  # Request or WebSocket (both expose .client and .headers)
+    peer = request.client.host if request.client else "unknown"
+    if not TRUST_PROXY:
+        return peer
+    if CLIENT_IP_HEADER and (ip := _ip(request.headers.get(CLIENT_IP_HEADER))):
+        return ip
+    p = _ip(peer)
+    if p is None or not (ipaddress.ip_address(p).is_private or ipaddress.ip_address(p).is_loopback):
+        return peer  # not coming through our proxy: forwarding headers are untrusted
+    h = request.headers
+    for name in ("cf-connecting-ip", "true-client-ip"):
+        if ip := _ip(h.get(name)):
+            return ip
+    chain = [x for x in (h.get("x-forwarded-for") or "").split(",") if x.strip()]
+    if len(chain) >= PROXY_HOPS and (ip := _ip(chain[-PROXY_HOPS])):
+        return ip
+    return peer
 
 
 def rate_limit(bucket: str, limit: int, window: float = 60.0):

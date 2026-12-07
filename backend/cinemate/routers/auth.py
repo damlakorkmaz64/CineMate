@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from ..config import ACCESS_TOKEN_MINUTES, COOKIE_SECURE
+from ..config import ACCESS_TOKEN_MINUTES, COOKIE_SECURE, GUEST_ENABLED, GUEST_TTL_HOURS
+from ..guest import create_guest
 from ..db import get_db
 from ..deps import can_match, current_user
 from ..models import User
@@ -21,7 +22,8 @@ def me_out(user: User) -> MeOut:
 
 
 def _set_session(resp: Response, user: User) -> None:
-    resp.set_cookie(COOKIE_NAME, create_token(user.id, user.token_version), max_age=ACCESS_TOKEN_MINUTES * 60,
+    minutes = min(ACCESS_TOKEN_MINUTES, GUEST_TTL_HOURS * 60) if user.is_guest else ACCESS_TOKEN_MINUTES
+    resp.set_cookie(COOKIE_NAME, create_token(user.id, user.token_version, minutes), max_age=minutes * 60,
                     httponly=True, secure=COOKIE_SECURE, samesite="lax", path="/")
 
 
@@ -48,8 +50,21 @@ def login(body: LoginIn, resp: Response, db: Session = Depends(get_db)) -> MeOut
     if user is None:
         verify_password(body.password, DUMMY_HASH)  # equalise timing so accounts can't be enumerated
         raise HTTPException(401, "E-posta/kullanıcı adı veya şifre hatalı")
-    if not verify_password(body.password, user.password_hash):
+    if not verify_password(body.password, user.password_hash) or user.is_guest:
         raise HTTPException(401, "E-posta/kullanıcı adı veya şifre hatalı")
+    _set_session(resp, user)
+    return me_out(user)
+
+
+@router.post("/guest", response_model=MeOut, status_code=201, dependencies=[Depends(rate_limit("guest", 5, 3600))])
+def guest(resp: Response, db: Session = Depends(get_db)) -> MeOut:
+    """Start the no-signup demo: a temporary, sandboxed account (see cinemate/guest.py)."""
+    if not GUEST_ENABLED:
+        raise HTTPException(404, "Misafir modu kapalı")
+    try:
+        user = create_guest(db)
+    except OverflowError:
+        raise HTTPException(503, "Şu anda çok fazla misafir oturumu var. Biraz sonra tekrar dene ya da ücretsiz kayıt ol.") from None
     _set_session(resp, user)
     return me_out(user)
 

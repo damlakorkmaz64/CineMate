@@ -84,6 +84,28 @@ function Thread({ match, onActivity }: { match: MatchSummary; onActivity: () => 
     }
   }), [subscribe, match.id, refreshUnread])
 
+  // Polling fallback: on serverless hosts the sender's request and the recipient's WebSocket can run on
+  // different instances (the in-process hub cannot bridge them), so new messages are also fetched every few
+  // seconds while the chat is open and visible.
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      api<ChatMessage[]>(`/matches/${match.id}/messages`).then((fresh) => {
+        setMsgs((x) => {
+          if (!x) return fresh
+          const known = new Set(x.map((m) => m.id))
+          const add = fresh.filter((m) => !known.has(m.id))
+          const readChanged = fresh.some((m) => x.some((y) => y.id === m.id && y.read !== m.read))
+          if (!add.length && !readChanged) return x
+          if (add.some((m) => !m.mine)) api(`/matches/${match.id}/read`, { method: 'POST' }).then(refreshUnread).catch(() => undefined)
+          const byId = new Map(fresh.map((m) => [m.id, m]))
+          return [...x.map((m) => byId.get(m.id) ?? m), ...add]
+        })
+      }).catch(() => undefined)
+    }, 4000)
+    return () => window.clearInterval(t)
+  }, [match.id, refreshUnread])
+
   useEffect(() => { box.current?.scrollTo({ top: box.current.scrollHeight, behavior: 'smooth' }) }, [msgs, typing])
 
   const send = async () => {

@@ -44,7 +44,9 @@ def seed(n: int = 300, seed: int = 7, max_ratings: int = 150) -> None:
     init_db()
     rng = np.random.default_rng(seed)
     movies = pd.read_parquet(PROCESSED_DIR / "movies.parquet", columns=["movie_id", "title", "genres", "num_ratings"])
-    r = pd.read_parquet(PROCESSED_DIR / "ratings_train.parquet")
+    # full training ratings locally; in a deployment only the pre-selected demo users' rows are shipped
+    full = PROCESSED_DIR / "ratings_train.parquet"
+    r = pd.read_parquet(full if full.exists() else PROCESSED_DIR / "demo_ratings.parquet")
     counts = r.userId.value_counts()
     pool = counts[(counts >= 40) & (counts <= 600)].index.to_numpy()
     chosen = rng.choice(pool, n, replace=False)

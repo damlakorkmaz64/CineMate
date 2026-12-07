@@ -2,16 +2,17 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..deps import blocked_ids, catalog, current_user, user_from_token
+from ..deps import blocked_ids, catalog, current_user, same_world, user_from_token
+from ..guest import purge_user
 from ..ml.catalog import Catalog
-from ..models import Match, Message, MovieList, RecEvent, Report, SharedWatchlistItem, Swipe, User, UserMovie
+from ..models import Match, Message, MovieList, User, UserMovie
 from ..schemas import DeleteAccount, MeOut, PasswordChange, PrivacyUpdate, ProfileUpdate
-from ..security import COOKIE_NAME, create_token, hash_password, verify_password
-from .auth import me_out
+from ..security import COOKIE_NAME, hash_password, verify_password
+from .auth import _set_session, me_out
 from .diary import diary_page, list_out, taste_stats
 from .movies import entry_out, movie_card
 from .social import profiles, public_user
@@ -44,12 +45,14 @@ def update_privacy(body: PrivacyUpdate, user: User = Depends(current_user), db: 
 
 @router.post("/me/password", status_code=204)
 def change_password(body: PasswordChange, resp: Response, user: User = Depends(current_user), db: Session = Depends(get_db)) -> None:
+    if user.is_guest:
+        raise HTTPException(403, "Misafir hesaplarında şifre yoktur. Kalıcı hesap için kayıt ol.")
     if not verify_password(body.current_password, user.password_hash):
         raise HTTPException(403, "Mevcut şifre hatalı")
     user.password_hash = hash_password(body.new_password)
     user.token_version += 1  # sign out other sessions
     db.commit()
-    resp.set_cookie(COOKIE_NAME, create_token(user.id, user.token_version), httponly=True, samesite="lax", path="/")
+    _set_session(resp, user)  # same flags as login (Secure in production, max-age)
 
 
 @router.get("/me/export")
@@ -66,28 +69,18 @@ def export_data(user: User = Depends(current_user), db: Session = Depends(get_db
 
 @router.delete("/me", status_code=204)
 def delete_account(body: DeleteAccount, resp: Response, user: User = Depends(current_user), db: Session = Depends(get_db)) -> None:
-    """Hard-deletes the account and all personal data (diary, lists, swipes, matches, messages)."""
-    if not verify_password(body.password, user.password_hash):
+    """Hard-deletes the account and all personal data (diary, lists, swipes, matches, messages).
+    Guests have no password (it is a discarded random secret), so their session alone is enough."""
+    if not user.is_guest and not verify_password(body.password, user.password_hash):
         raise HTTPException(403, "Şifre hatalı")
-    uid = user.id
-    match_ids = db.scalars(select(Match.id).where(or_(Match.user_a == uid, Match.user_b == uid))).all()
-    db.execute(delete(Message).where(Message.match_id.in_(match_ids)))
-    db.execute(delete(SharedWatchlistItem).where(SharedWatchlistItem.match_id.in_(match_ids)))
-    db.execute(delete(Match).where(Match.id.in_(match_ids)))
-    db.execute(delete(Swipe).where(or_(Swipe.from_user == uid, Swipe.to_user == uid)))
-    db.execute(delete(UserMovie).where(UserMovie.user_id == uid))
-    db.execute(delete(RecEvent).where(RecEvent.user_id == uid))
-    db.execute(update(Report).where(Report.reporter_id == uid).values(reporter_id=None))
-    for lst in db.scalars(select(MovieList).where(MovieList.user_id == uid)).all():
-        db.delete(lst)
-    db.delete(user)
+    purge_user(db, user.id)
     db.commit()
     resp.delete_cookie(COOKIE_NAME, path="/")
 
 
 def _visible_user(db: Session, username: str, viewer: User | None) -> User:
     u = db.scalar(select(User).where(User.username == username.lower()))
-    if u is None or (viewer and u.id in blocked_ids(db, viewer.id)):
+    if u is None or (viewer and u.id in blocked_ids(db, viewer.id)) or (u.is_guest and (viewer is None or viewer.id != u.id)):
         raise HTTPException(404, "Kullanıcı bulunamadı")
     return u
 
@@ -113,7 +106,7 @@ def public_profile(username: str, request: Request, cat: Catalog = Depends(catal
     if not out["history_hidden"]:
         out["stats"] = taste_stats(db, u.id)
         out["recent"] = diary_page(db, u.id, "watched", "recent", 1, 12)["items"]
-    if viewer is not None and not is_self:
+    if viewer is not None and not is_self and same_world(viewer, u):
         p = profiles(db, cat, [viewer, u])
         out["compatibility"] = compatibility(p[viewer.id], p[u.id])["score"]
     return out

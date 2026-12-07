@@ -55,8 +55,11 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     }
     connect()
     refreshUnread()
+    // fallback for hosts where the WebSocket may live on another instance than the sender (serverless)
+    const poll = window.setInterval(() => { if (document.visibilityState === 'visible') refreshUnread() }, 30000)
     return () => {
       stop = true
+      window.clearInterval(poll)
       window.clearTimeout(timer)
       window.clearInterval(ping)
       wsRef.current?.close()

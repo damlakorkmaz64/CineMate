@@ -53,12 +53,13 @@ export type MovieFull = MovieCard & {
   original_title: string | null; overview: string | null; language: string | null; countries: string[]; directors: string[]; cast: string[]
   themes: string[]; keywords: string[]; num_ratings: number; avg_rating: number; imdb_id: string | null; tmdb_id: number | null
   wikidata_id: string | null; wiki_url: string | null; popularity_pct: number; my?: Entry | null
+  poster_credit: { source: string; license: string | null; license_url: string | null; artist: string | null; page: string | null } | null
   reviews: { username: string; display_name: string; avatar: string; rating: number | null; review: string; updated_at: string }[]
 }
 export type Me = {
   id: number; email: string; username: string; display_name: string; bio: string; avatar: string; birth_date: string
   fav_genres: string[]; languages: string[]; discovery_mode: 'mainstream' | 'balanced' | 'explorer'; discover_enabled: boolean
-  profile_private: boolean; hide_history: boolean; onboarded: boolean; created_at: string; can_match: boolean
+  profile_private: boolean; hide_history: boolean; onboarded: boolean; created_at: string; can_match: boolean; is_guest: boolean
 }
 export type PublicUser = { id: number; username: string; display_name: string; avatar: string; bio: string; fav_genres: string[]; is_demo: boolean }
 export type FriendCard = {

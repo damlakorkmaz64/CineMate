@@ -48,7 +48,17 @@ def age(user: User) -> int:
 
 
 def can_match(user: User) -> bool:
-    return age(user) >= MIN_MATCH_AGE
+    # Guests never meet real people (they only see demo profiles), so the 18+ gate that protects real
+    # users does not apply to them; their birth_date is a placeholder that is never shown.
+    return bool(user.is_guest) or age(user) >= MIN_MATCH_AGE
+
+
+def same_world(a: User, b: User) -> bool:
+    """Isolation between the guest sandbox and real users. Guests may only interact with demo profiles;
+    real users never see, match or message guests."""
+    if a.is_guest or b.is_guest:
+        return a.id == b.id or (a.is_guest and b.is_demo) or (b.is_guest and a.is_demo)
+    return True
 
 
 def blocked_ids(db: Session, user_id: int) -> set[int]:

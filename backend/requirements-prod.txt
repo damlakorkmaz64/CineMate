@@ -1,0 +1,18 @@
+# Production runtime only (Docker image). Smaller than requirements.txt: no scikit-learn / scipy /
+# fastembed (training-time only), so the API fits a 512 MB free container. Python 3.12.
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+websockets==17.4
+SQLAlchemy==2.1.10
+psycopg[binary]==3.3.9    # PostgreSQL driver (LGPL-3.0, used unmodified as a library)
+pydantic[email]==2.14.4
+email-validator==2.4.0
+argon2-cffi==25.1.0
+PyJWT==2.15.1
+requests==2.34.2
+certifi>=2026.11.20
+numpy==2.5.5
+pandas==3.1.2
+pyarrow==26.0.1
+onnxruntime==1.32.0       # query encoder (MIT)
+sentencepiece==0.2.3      # its tokenizer (Apache-2.0)

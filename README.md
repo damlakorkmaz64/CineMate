@@ -77,18 +77,28 @@ cd frontend; npm run e2e                                    # Playwright on loca
 
 Results and coverage: [TEST_REPORT.md](TEST_REPORT.md).
 
+## Live deployment (free)
+
+CineMate deploys at zero cost to **Vercel Hobby** (SPA + FastAPI Python Function) with **Neon** PostgreSQL.
+Model artefacts come from a private, checksum-verified archive, because MovieLens may not be redistributed.
+Visitors can try everything without signing up ("Kayıt olmadan dene"). The guest sandbox only sees demo
+profiles and is deleted after 24 h. Step by step guide: [DEPLOYMENT.md](DEPLOYMENT.md). Project summary:
+[PORTFOLIO.md](PORTFOLIO.md).
+
 ## Configuration
 
-All optional, via environment variables:
+All optional locally (production requirements are listed in DEPLOYMENT.md and `.env.example`):
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `CINEMATE_ENV` | `development` | `production` enforces a strong secret, Secure cookies, proxy-aware IPs, Commons-only posters |
 | `CINEMATE_DATA_DIR` | `./data` | Where data, models and the SQLite DB live |
-| `CINEMATE_DATABASE_URL` | SQLite in data dir | Any SQLAlchemy URL (e.g. PostgreSQL) |
-| `CINEMATE_SECRET_KEY` | generated once into `data/.secret_key` | JWT signing key |
-| `CINEMATE_COOKIE_SECURE` | `0` | Set `1` when served over HTTPS |
-| `CINEMATE_CORS_ORIGINS` | `http://localhost:5173,…` | Allowed browser origins |
-| `CINEMATE_SHOW_POSTERS` | `1` | Set `0` for public deployments (see DATA_SOURCES.md, "Posters") |
+| `CINEMATE_DATABASE_URL` | SQLite in data dir | Any SQLAlchemy URL; `postgres://` / `postgresql://` URLs (Neon) work as is |
+| `CINEMATE_SECRET_KEY` | generated once into `data/.secret_key` | JWT signing key (required, 32+ chars, in production) |
+| `CINEMATE_COOKIE_SECURE` | `0` (`1` in production) | Secure cookie flag and HSTS |
+| `CINEMATE_CORS_ORIGINS` | `http://localhost:5173,…` (empty in production) | Allowed browser origins |
+| `CINEMATE_POSTERS` | `all` (`commons` in production) | `commons` shows only freely licensed Wikimedia Commons posters, `none` hides all |
+| `CINEMATE_GUEST_ENABLED` | `1` | No-signup demo sandbox |
 | `CINEMATE_DEMO_AUTO_LIKE` | `1` | Demo profiles like you back when compatibility ≥ 55% |
 | `CINEMATE_TOKEN_MINUTES` | `10080` | Session length |
 
@@ -99,6 +109,7 @@ All optional, via environment variables:
 * [MODEL_REPORT.md](MODEL_REPORT.md): recommender and matching methods, offline evaluation
 * [API_DOCUMENTATION.md](API_DOCUMENTATION.md): REST and WebSocket API (live docs at `/api/docs`)
 * [TEST_REPORT.md](TEST_REPORT.md): what is tested and the latest results
+* [DEPLOYMENT.md](DEPLOYMENT.md): free live deployment (Vercel + Neon) · [PORTFOLIO.md](PORTFOLIO.md): project summary
 * [PROJECT_PLAN.md](PROJECT_PLAN.md) · [PROGRESS.md](PROGRESS.md) · [CLAUDE.md](CLAUDE.md)
 
 ## Licences and credits

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..config import DEMO_AUTO_LIKE
 from ..db import get_db
-from ..deps import blocked_ids, can_match, catalog, current_user, load_taste
+from ..deps import blocked_ids, can_match, catalog, current_user, load_taste, same_world
 from ..ml.catalog import Catalog
 from ..ml.matching import TasteProfile, build_profile, compatibility, explain
 from ..ml.recommender import UserTaste, joint_recommend
@@ -109,7 +109,10 @@ def discover(limit: int = Query(10, ge=1, le=30), user: User = Depends(current_u
     _require_matching(user)
     swiped = set(db.scalars(select(Swipe.to_user).where(Swipe.from_user == user.id)).all())
     exclude = swiped | blocked_ids(db, user.id) | {user.id}
-    cands = [u for u in db.scalars(select(User).where(User.discover_enabled.is_(True))).all() if u.id not in exclude and can_match(u)]
+    pool = select(User).where(User.discover_enabled.is_(True))
+    # guest sandbox: guests only ever see demo profiles; real users never see guests
+    pool = pool.where(User.is_demo.is_(True)) if user.is_guest else pool.where(User.is_guest.is_(False))
+    cands = [u for u in db.scalars(pool).all() if u.id not in exclude and can_match(u)]
     if not cands:
         return {"cards": [], "remaining": 0}
     profs = profiles(db, cat, [user] + cands)
@@ -158,7 +161,7 @@ def _create_match(db: Session, cat: Catalog, a: User, b: User) -> Match:
 async def swipe(body: SwipeIn, user: User = Depends(current_user), cat: Catalog = Depends(catalog), db: Session = Depends(get_db)) -> dict:
     _require_matching(user)
     other = db.get(User, body.user_id)
-    if other is None or other.id == user.id or not other.discover_enabled or not can_match(other) or other.id in blocked_ids(db, user.id):
+    if other is None or other.id == user.id or not other.discover_enabled or not can_match(other) or other.id in blocked_ids(db, user.id)             or not same_world(user, other):
         raise HTTPException(404, "Kullanıcı bulunamadı")
     s = db.scalar(select(Swipe).where(Swipe.from_user == user.id, Swipe.to_user == other.id))
     if s is None:
@@ -268,7 +271,8 @@ def shared_remove(match_id: int, movie_id: int, user: User = Depends(current_use
 # ---------------- safety
 @router.post("/users/{user_id}/block", status_code=204)
 def block(user_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)) -> None:
-    if user_id == user.id or db.get(User, user_id) is None:
+    target = db.get(User, user_id)
+    if user_id == user.id or target is None or not same_world(user, target):
         raise HTTPException(404, "Kullanıcı bulunamadı")
     if db.scalar(select(Block).where(Block.blocker_id == user.id, Block.blocked_id == user_id)) is None:
         db.add(Block(blocker_id=user.id, blocked_id=user_id))
@@ -295,7 +299,8 @@ def my_blocks(user: User = Depends(current_user), db: Session = Depends(get_db))
 
 @router.post("/reports", status_code=201, dependencies=[Depends(rate_limit("report", 10, 3600))])
 def report(body: ReportIn, user: User = Depends(current_user), db: Session = Depends(get_db)) -> dict:
-    if body.user_id == user.id or db.get(User, body.user_id) is None:
+    target = db.get(User, body.user_id)
+    if body.user_id == user.id or target is None or not same_world(user, target):
         raise HTTPException(404, "Kullanıcı bulunamadı")
     db.add(Report(reporter_id=user.id, reported_id=body.user_id, reason=body.reason, details=body.details))
     db.commit()

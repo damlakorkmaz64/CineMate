@@ -2,6 +2,36 @@
 
 Updated after each phase. Newest first.
 
+## 2026-12-07 — Phase 9: public deployment preparation
+
+**Done**
+* Production mode (`CINEMATE_ENV=production`): it refuses a weak secret and turns on Secure cookies and HSTS.
+  Client IPs are proxy-aware and spoof-resistant (platform header, trusted hops). PostgreSQL support:
+  psycopg 3, URL normalisation, portable genre filter and sorts.
+* **No-signup guest demo** (`POST /api/auth/guest`):
+  - a sandboxed account that sees and matches only the labelled demo profiles;
+  - invisible to real users, with no password and no re-login;
+  - purged after 24 h; rate-limited and capped.
+* **Licences:** public builds show only posters that are verifiably free on Wikimedia Commons (605), each with
+  its credit. Footer credits for MovieLens, Wikidata and Wikipedia. MovieLens is never redistributed: a private,
+  SHA-256-verified artefact archive (`cinemate.deploy.pack`) is fetched at runtime with a read-only token.
+* **Memory:** the multilingual encoder is rebuilt as a slim ONNX graph, a memory-mapped fp16 word table and a
+  SentencePiece tokenizer. It is reproducible from pinned public revisions with checksums, and its output is
+  identical. Argon2 runs are capped per process; heavy imports are lazy.
+* **Vercel:**
+  - `vercel.json`, `api/index.py` and a root `requirements.txt`;
+  - lazy, retrying cold-start bootstrap with a Postgres advisory lock;
+  - chat and unread-count polling as a fallback for WebSockets.
+* `Dockerfile` with the same eager bootstrap, as an alternative container profile.
+* Tests: pytest 85, Vitest 17, E2E 14 (new guest scenario). A production smoke test ran in a clean virtual
+  environment against local PostgreSQL. Docs: DEPLOYMENT.md, PORTFOLIO.md, README.
+
+**Open**
+* First live deployment and its verification; screenshots for PORTFOLIO.md.
+* Under 12 concurrent requests a single process peaked at ~1.1 GB RSS locally (cause not yet found). It does
+  not matter on Vercel (2 GB per instance) but would on a 512 MB container host.
+* Rate limits and the WebSocket hub are per instance on serverless (documented in DEPLOYMENT.md).
+
 ## 2026-12-07 — Phases 6–8: tests, evaluation reports, documentation
 
 **Done**
@@ -59,4 +89,4 @@ Updated after each phase. Newest first.
 3. Optional TMDB enricher when the user supplies a free key (more posters, plots).
 4. Moderation view for reports; e-mail verification (needs an SMTP server, so it stays optional).
 5. Measure real matching quality from in-app signals (mutual likes, conversations) instead of the synthetic proxy.
-6. Deployment profile: PostgreSQL + Redis (rate limiter, WebSocket fan-out), HTTPS with `CINEMATE_COOKIE_SECURE=1`.
+6. Shared state for multi-instance hosting: a free Redis-compatible store or Postgres LISTEN/NOTIFY for the rate limiter and WebSocket fan-out.

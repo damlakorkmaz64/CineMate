@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api, type Me } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useTitle } from '../lib/hooks'
+import { GuestButton } from '../components/Guest'
 import { PosterWall, usePosterWall } from './Landing'
 
 function Art({ quote }: { quote: string }) {
@@ -59,7 +60,8 @@ export function Login() {
           </div>
           {err && <p className="error-text" role="alert">{err}</p>}
           <button className="btn btn-primary" disabled={busy || !login || !password}>{busy ? 'Giriş yapılıyor…' : 'Giriş yap'}</button>
-          <p className="muted" style={{ fontSize: '0.9rem' }}>Hesabın yok mu? <Link to="/register" style={{ color: 'var(--amber)' }}>Kayıt ol</Link></p>
+          <p className="muted" style={{ fontSize: '0.9rem' }}>Hesabın yok mu? <Link to="/register" style={{ color: 'var(--amber)' }}>Kayıt ol</Link> ya da</p>
+          <GuestButton className="btn btn-ghost" />
         </form>
       </div>
     </div>

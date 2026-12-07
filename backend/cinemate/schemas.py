@@ -241,4 +241,5 @@ class MeOut(BaseModel):
     hide_history: bool
     onboarded: bool
     created_at: datetime
+    is_guest: bool = False
     can_match: bool = False

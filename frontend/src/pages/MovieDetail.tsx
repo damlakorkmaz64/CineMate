@@ -149,7 +149,12 @@ export default function MovieDetail() {
 
         <p className="faint" style={{ fontSize: '0.75rem' }}>
           Veriler: MovieLens 25M (GroupLens Research) · Wikidata (CC0)
-          {m.wiki_url && <> · Özet ve afiş: <a href={m.wiki_url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>Wikipedia</a> (CC BY-SA 4.0; afişler adil kullanım kapsamında)</>}
+          {m.wiki_url && <> · Özet: <a href={m.wiki_url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>Wikipedia</a> (CC BY-SA 4.0)</>}
+          {m.poster_credit && <> · Afiş: {m.poster_credit.artist ? `${m.poster_credit.artist}, ` : ''}{m.poster_credit.page
+            ? <a href={m.poster_credit.page} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>Wikimedia Commons</a>
+            : 'Wikimedia Commons'}{m.poster_credit.license && <> ({m.poster_credit.license_url
+            ? <a href={m.poster_credit.license_url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>{m.poster_credit.license}</a>
+            : m.poster_credit.license})</>}</>}
           {m.imdb_id && <> · <a href={`https://www.imdb.com/title/${m.imdb_id}/`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>IMDb</a></>}
         </p>
       </div>

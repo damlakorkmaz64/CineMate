@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { GuestButton } from '../components/Guest'
 import { Poster } from '../components/ui'
 import { api, type MovieCard } from '../lib/api'
 import { useAsync, useTitle } from '../lib/hooks'
@@ -41,8 +42,10 @@ export default function Landing() {
           </p>
           <div className="row">
             <Link to="/register" className="btn btn-primary">Ücretsiz hesap oluştur</Link>
-            <Link to="/login" className="btn">Giriş yap</Link>
+            <GuestButton />
+            <Link to="/login" className="btn btn-ghost">Giriş yap</Link>
           </div>
+          <p className="faint" style={{ fontSize: '0.8rem' }}>“Kayıt olmadan dene” geçici bir misafir oturumu açar: 24 saat sonra silinir ve yalnızca <span className="badge-demo">Demo</span> profillerle eşleşir.</p>
           <p className="faint" style={{ fontSize: '0.8rem' }}>
             “Sonunda ters köşe yapan psikolojik bir gerilim” · “Interstellar gibi ama daha az bilinen” · “Bugün üzgünüm, neşelendir beni”
           </p>

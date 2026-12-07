@@ -1,8 +1,11 @@
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { useAsync } from '../lib/hooks'
 import { useRealtime } from '../lib/realtime'
 import { IChat, IHome, IPeople, ISpark, IUser, Logo } from './Icons'
+import { GuestBanner } from './Guest'
 import { Avatar } from './ui'
 
 const LINKS = [
@@ -18,6 +21,8 @@ export default function Shell() {
   const { me } = useAuth()
   const { unread } = useRealtime()
   const loc = useLocation()
+  const health = useAsync((s) => api<{ poster_mode?: string }>('/health', { signal: s }), [])
+  const posterMode = health.data?.poster_mode
   useEffect(() => { window.scrollTo(0, 0) }, [loc.pathname])
   const tabs = [LINKS[0], LINKS[1], LINKS[3], LINKS[4], { to: '/profile', label: 'Profil', icon: IUser }]
   return (
@@ -50,7 +55,18 @@ export default function Shell() {
           </div>
         </div>
       </header>
+      <GuestBanner />
       <main id="main"><Outlet /></main>
+      <footer className="site-footer">
+        <div className="container">
+          Veriler: <a href="https://grouplens.org/datasets/movielens/" target="_blank" rel="noopener noreferrer">MovieLens 25M</a> (GroupLens Research, Minnesota Üniversitesi; ticari olmayan kullanım)
+          · Film bilgileri: <a href="https://www.wikidata.org/" target="_blank" rel="noopener noreferrer">Wikidata</a> (CC0)
+          · Özetler: <a href="https://www.wikipedia.org/" target="_blank" rel="noopener noreferrer">Wikipedia</a> (CC BY-SA 4.0)
+          {posterMode === 'commons' && <> · Afişler yalnızca serbest lisanslı <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a> dosyalarıdır (yazar ve lisans film sayfasında); diğer filmlerde afiş gösterilmez.</>}
+          {posterMode === 'all' && <> · Afişler Wikipedia/Wikimedia'dan bağlantılanır (yerel kullanım modu).</>}
+          · CineMate ticari olmayan bir portfolyo projesidir; GroupLens tarafından onaylanmamıştır.
+        </div>
+      </footer>
       {me && (
         <nav className="tabbar" aria-label="Alt menü">
           {tabs.map((t) => {

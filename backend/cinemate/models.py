@@ -77,6 +77,8 @@ class User(Base):
     hide_history: Mapped[bool] = mapped_column(Boolean, default=False)
     onboarded: Mapped[bool] = mapped_column(Boolean, default=False)
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)  # seeded community profile (MovieLens taste)
+    # temporary "try without signing up" account: sandboxed to demo profiles, deleted after GUEST_TTL_HOURS
+    is_guest: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     token_version: Mapped[int] = mapped_column(Integer, default=0)  # bump to revoke all sessions
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=now)
 

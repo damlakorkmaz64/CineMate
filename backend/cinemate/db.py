@@ -12,8 +12,23 @@ class Base(DeclarativeBase):
     pass
 
 
+def normalise_url(url: str) -> str:
+    """Hosted Postgres providers (Neon, Supabase, Render) hand out ``postgres://`` / ``postgresql://`` URLs;
+    SQLAlchemy needs the driver named. We use psycopg 3."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 def make_engine(url: str = DATABASE_URL):
-    kw = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {}
+    url = normalise_url(url)
+    if url.startswith("sqlite"):
+        kw = {"connect_args": {"check_same_thread": False}}
+    else:
+        # Serverless Postgres (Neon) closes idle connections and scales to zero: test connections before
+        # use, recycle them, and keep the pool small (free tiers cap concurrent connections).
+        kw = {"pool_pre_ping": True, "pool_recycle": 280, "pool_size": 5, "max_overflow": 5}
     eng = create_engine(url, future=True, **kw)
     if url.startswith("sqlite"):
         @event.listens_for(eng, "connect")

@@ -13,12 +13,22 @@ from ..config import EMBED_MODEL, MODEL_DIR, PROCESSED_DIR, poster
 
 
 class Embedder:
-    """Lazy wrapper around a local ONNX sentence-embedding model (fastembed). No network after first download."""
+    """Lazy wrapper around a local ONNX sentence-embedding model. No network after first download.
 
-    def __init__(self, model_name: str = EMBED_MODEL, cache_dir: Path = MODEL_DIR / "fastembed") -> None:
+    Two interchangeable back-ends producing the same vectors (same weights, same pooling):
+      * split encoder (``models/query_encoder``, built by ``ml.slim_encoder``): the 250k x 384 word-embedding
+        table lives in a memory-mapped .npy and only the rows a query touches are paged in; the remaining
+        transformer is ~43 MB. Used in production so the API fits a 512 MB container.
+      * fastembed (fallback, and for bulk corpus embedding in the pipeline): loads the whole model (~550 MB RSS).
+    """
+
+    def __init__(self, model_name: str = EMBED_MODEL, cache_dir: Path = MODEL_DIR / "fastembed",
+                 split_dir: Path = MODEL_DIR / "query_encoder") -> None:
         self.model_name = model_name
         self.cache_dir = cache_dir
+        self.split_dir = split_dir
         self._model = None
+        self._split = None
         self._lock = threading.Lock()
 
     def _load(self):
@@ -28,8 +38,47 @@ class Embedder:
                 self._model = TextEmbedding(self.model_name, cache_dir=str(self.cache_dir))
         return self._model
 
+    def _load_split(self):
+        with self._lock:
+            if self._split is None:
+                import onnxruntime as ort
+                import sentencepiece as spm
+                so = ort.SessionOptions()
+                so.enable_cpu_mem_arena = False  # no allocator arena: RSS returns to baseline after a query
+                so.enable_mem_pattern = False
+                so.intra_op_num_threads = 1
+                # BASIC keeps the fp16 weights as they are; ENABLE_ALL pre-casts them to fp32 copies (+50 MB RSS)
+                # for ~35 ms/query of speed we do not need. Output is identical (cosine 1.0).
+                so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+                sess = ort.InferenceSession(str(self.split_dir / "encoder.onnx"), so, providers=["CPUExecutionProvider"])
+                # SentencePiece (~30 MB) instead of the HF tokenizer.json (~250 MB RSS for the 250k Unigram vocab);
+                # ids are identical on 17,820 of 17,821 catalogue texts (one segmentation tie)
+                tok = spm.SentencePieceProcessor(model_file=str(self.split_dir / "sentencepiece.bpe.model"))
+                table = np.load(self.split_dir / "word_emb.npy", mmap_mode="r")
+                self._split = (sess, tok, table)
+        return self._split
+
+    def _encode_split(self, texts: list[str], batch_size: int) -> np.ndarray:
+        sess, tok, table = self._load_split()
+        out = []
+        for s in range(0, len(texts), batch_size):
+            # XLM-R / fairseq id layout: <s>=0 <pad>=1 </s>=2 <unk>=3, pieces shifted by +1; 128-token limit
+            seqs = [[0] + [i + 1 if i > 0 else 3 for i in tok.encode(t)][:126] + [2] for t in texts[s:s + batch_size]]
+            width = max(map(len, seqs))
+            ids = np.array([q + [1] * (width - len(q)) for q in seqs], dtype=np.int64)
+            mask = np.array([[1] * len(q) + [0] * (width - len(q)) for q in seqs], dtype=np.int64)
+            feed = {"input_ids": ids, "attention_mask": mask, "token_type_ids": np.zeros_like(ids),
+                    "/embeddings/word_embeddings/Gather_output_0": np.ascontiguousarray(table[ids])}
+            h = sess.run(None, feed)[0].astype(np.float32)
+            m = mask[..., None].astype(np.float32)
+            out.append((h * m).sum(1) / np.maximum(m.sum(1), 1e-9))  # mean pooling over real tokens
+        return np.concatenate(out)
+
     def encode(self, texts: list[str], batch_size: int = 64) -> np.ndarray:
-        X = np.asarray(list(self._load().embed(texts, batch_size=batch_size)), dtype=np.float32)
+        if (self.split_dir / "encoder.onnx").exists():
+            X = self._encode_split(texts, batch_size).astype(np.float32)
+        else:
+            X = np.asarray(list(self._load().embed(texts, batch_size=batch_size)), dtype=np.float32)
         X /= np.linalg.norm(X, axis=1, keepdims=True) + 1e-9
         return X
 

@@ -5,16 +5,20 @@ All models score the *full catalogue* for a user given only that user's own rati
 """
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
-import scipy.sparse as sp
-from sklearn.decomposition import PCA
-from sklearn.utils.extmath import randomized_svd
+
+if TYPE_CHECKING:  # scipy / scikit-learn are only needed offline (training); keep them out of the API's memory
+    import scipy.sparse as sp
+    from sklearn.decomposition import PCA
 
 LIKE_THRESHOLD = 4.0  # MovieLens 0.5-5 scale; app uses 1-5 stars -> same threshold
 
 
 def content_vectors(genome: np.ndarray, dim: int = 64, seed: int = 0) -> tuple[np.ndarray, PCA]:
     """PCA-compress the 1128-d tag genome into a dense, L2-normalised taste space."""
+    from sklearn.decomposition import PCA
     pca = PCA(n_components=dim, random_state=seed)
     X = pca.fit_transform(genome.astype(np.float32))
     X /= np.linalg.norm(X, axis=1, keepdims=True) + 1e-9
@@ -24,6 +28,7 @@ def content_vectors(genome: np.ndarray, dim: int = 64, seed: int = 0) -> tuple[n
 def rating_matrix(users: np.ndarray, items: np.ndarray, ratings: np.ndarray, n_items: int,
                   mode: str = "rating") -> sp.csr_matrix:
     """mode: 'binary' (interaction), 'rating' (raw stars) or 'centered' (stars - user mean)."""
+    import scipy.sparse as sp
     uniq, u_idx = np.unique(users, return_inverse=True)
     vals = ratings.astype(np.float32)
     if mode == "binary":
@@ -36,6 +41,7 @@ def rating_matrix(users: np.ndarray, items: np.ndarray, ratings: np.ndarray, n_i
 
 def pure_svd(R: sp.csr_matrix, k: int = 128, seed: int = 0) -> np.ndarray:
     """PureSVD (Cremonesi et al., 2010). Returns item factors Q (n_items x k); score(u) = (r_u Q) Q^T."""
+    from sklearn.utils.extmath import randomized_svd
     _, _, vt = randomized_svd(R, n_components=k, n_iter=5, random_state=seed)
     return vt.T.astype(np.float32)
 

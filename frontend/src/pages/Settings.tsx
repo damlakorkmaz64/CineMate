@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth'
 import { ALL_GENRES, AVATARS, genreTr, LANGUAGES, langTr } from '../lib/format'
 import { useAsync, useTitle } from '../lib/hooks'
 import { useToast } from '../lib/toast'
+import { GUEST_NOTE } from '../components/Guest'
 
 function Section({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
   return (
@@ -115,6 +116,13 @@ export default function Settings() {
         ))}
       </Section>
 
+      {me.is_guest ? (
+        <Section title="Misafir oturumu" desc={GUEST_NOTE}>
+          <div className="row">
+            <button className="btn btn-danger" onClick={deleteAccount}>Misafir oturumunu ve verilerini şimdi sil</button>
+          </div>
+        </Section>
+      ) : (<>
       <Section title="Güvenlik">
         <div className="filters">
           <div className="field"><label htmlFor="cp">Mevcut şifre</label><input id="cp" type="password" className="input" autoComplete="current-password" value={pw.current_password} onChange={(e) => setPw({ ...pw, current_password: e.target.value })} /></div>
@@ -132,6 +140,7 @@ export default function Settings() {
         <div className="field"><label htmlFor="dp">Hesabı silmek için şifreni gir</label><input id="dp" type="password" className="input" autoComplete="current-password" value={delPw} onChange={(e) => setDelPw(e.target.value)} /></div>
         <div><button className="btn btn-danger" disabled={!delPw} onClick={deleteAccount}>Hesabımı ve verilerimi sil</button></div>
       </Section>
+      </>)}
     </div>
   )
 }

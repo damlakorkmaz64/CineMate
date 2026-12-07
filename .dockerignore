@@ -1,0 +1,17 @@
+# keep the build context small and free of data / secrets
+.git
+.venv
+**/__pycache__
+**/*.pyc
+data/
+deploy_bundle/
+.env
+.env.*
+!.env.example
+frontend/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+backend/.pytest_cache
+*.log
+*.db

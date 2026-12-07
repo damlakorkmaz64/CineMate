@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth'
 import { genreTr } from '../lib/format'
 import { useTitle } from '../lib/hooks'
 import { cardTransform, decide, stampOpacity, type Decision } from '../lib/swipe'
+import { GuestOnlyDemoNote } from '../components/Guest'
 import { useToast } from '../lib/toast'
 
 type MatchInfo = { match_id: number; user: PublicUser; compatibility: number }
@@ -100,6 +101,7 @@ export default function Friends() {
   const top = deck[0]
   return (
     <div className="container page">
+      <GuestOnlyDemoNote />
       <div className="deck-wrap">
         <div className="stack" style={{ ['--gap' as string]: '0px', alignItems: 'center' }}>
           <div className="deck" aria-live="polite">

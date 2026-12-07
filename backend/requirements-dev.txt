@@ -1,3 +1,6 @@
 -r requirements.txt
 pytest==9.2.0
 httpx==0.29.0                   # FastAPI TestClient
+onnx==1.23.2                    # building the split query encoder (python -m cinemate.ml.slim_encoder)
+pgserver==0.1.4                 # optional: throw-away local PostgreSQL to run the suite on Postgres
+psutil==7.2.2                   # memory measurements (scripts/measure_memory.py)

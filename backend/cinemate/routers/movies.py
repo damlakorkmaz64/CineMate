@@ -4,10 +4,11 @@ import re
 
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import and_, case, func, select
+from sqlalchemy import Text, and_, case, cast, func, select, true
 from sqlalchemy.orm import Session
 
 from ..config import poster
+from ..posters import poster_credit
 from ..db import get_db
 from ..deps import catalog, current_user, load_taste, user_from_token
 from ..ml.catalog import Catalog
@@ -29,7 +30,8 @@ def movie_full(m: Movie) -> dict:
     return {**movie_card(m), "original_title": m.original_title, "overview": m.overview, "language": m.language,
             "countries": m.countries, "directors": m.directors, "cast": m.cast, "themes": m.themes, "keywords": m.keywords[:10],
             "num_ratings": m.num_ratings, "avg_rating": round(m.avg_rating, 2), "imdb_id": m.imdb_id, "tmdb_id": m.tmdb_id,
-            "wikidata_id": m.wikidata_id, "wiki_url": m.wiki_url, "popularity_pct": round(m.popularity_pct, 3)}
+            "wikidata_id": m.wikidata_id, "wiki_url": m.wiki_url, "popularity_pct": round(m.popularity_pct, 3),
+            "poster_credit": poster_credit(m.poster_url)}
 
 
 def _escape_like(s: str) -> str:
@@ -48,19 +50,20 @@ def search(q: str = Query("", max_length=100), genre: str | None = Query(None, m
     if genre:
         if genre not in GENRES:
             raise HTTPException(422, "Geçersiz tür")
-        conds.append(Movie.genres.like(f'%"{genre}"%'))
+        # JSON is stored as text in both SQLite and PostgreSQL ("json" type keeps the input text)
+        conds.append(cast(Movie.genres, Text).like(f'%"{genre}"%'))
     if year_min:
         conds.append(Movie.year >= year_min)
     if year_max:
         conds.append(Movie.year <= year_max)
-    where = and_(*conds) if conds else True
+    where = and_(*conds) if conds else true()
     total = db.scalar(select(func.count()).select_from(Movie).where(where))
     if sort == "relevance" and qf:
         starts = case((Movie.search_text.like(f"{_escape_like(qf)}%", escape="\\"), 0), else_=1)
         order = [starts, Movie.num_ratings.desc()]
     else:
-        order = {"popular": [Movie.num_ratings.desc()], "rating": [Movie.bayes_rating.desc()], "newest": [Movie.year.desc(), Movie.num_ratings.desc()],
-                 "oldest": [Movie.year.asc(), Movie.num_ratings.desc()]}.get(sort, [Movie.num_ratings.desc()])
+        order = {"popular": [Movie.num_ratings.desc()], "rating": [Movie.bayes_rating.desc()], "newest": [Movie.year.desc().nulls_last(), Movie.num_ratings.desc()],
+                 "oldest": [Movie.year.asc().nulls_last(), Movie.num_ratings.desc()]}.get(sort, [Movie.num_ratings.desc()])
     rows = db.scalars(select(Movie).where(where).order_by(*order).offset((page - 1) * size).limit(size)).all()
     return {"items": [movie_card(m) for m in rows], "total": total, "page": page, "size": size}
 
@@ -108,7 +111,8 @@ def detail(movie_id: int, request: Request, db: Session = Depends(get_db)) -> di
     # community reviews: only from public, non-history-hidden profiles
     rows = db.execute(select(UserMovie, User).join(User, User.id == UserMovie.user_id)
                       .where(UserMovie.movie_id == movie_id, UserMovie.review.is_not(None), UserMovie.review != "",
-                             User.profile_private.is_(False), User.hide_history.is_(False))
+                             User.profile_private.is_(False), User.hide_history.is_(False),
+                             User.is_guest.is_(False))  # guest (sandbox) reviews are never public
                       .order_by(UserMovie.updated_at.desc()).limit(20)).all()
     out["reviews"] = [{"username": u.username, "display_name": u.display_name, "avatar": u.avatar, "rating": e.rating,
                        "review": e.review, "updated_at": e.updated_at.isoformat()} for e, u in rows]

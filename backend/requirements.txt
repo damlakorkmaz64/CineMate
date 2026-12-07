@@ -15,3 +15,6 @@ pandas==3.1.2
 pyarrow==26.0.1
 scikit-learn==1.9.1
 fastembed==0.9.1          # ONNX runtime sentence embeddings (no PyTorch)
+onnxruntime==1.32.0       # low-memory query encoder (ml/slim_encoder.py)
+sentencepiece==0.2.3
+psycopg[binary]==3.3.9    # PostgreSQL (production database); SQLite needs nothing extra
