@@ -75,7 +75,7 @@ Details: [ARCHITECTURE.md](ARCHITECTURE.md) and [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Tests
 
-* 85 backend tests (unit, API, security, deployment, guest isolation, real-catalogue behaviour).
+* 86 backend tests (unit, API, security, deployment, guest isolation, real-catalogue behaviour).
 * 17 Vitest component tests.
 * 14 Playwright end-to-end scenarios on desktop and mobile:
   - register → onboarding → recommendations;

@@ -237,3 +237,16 @@ def test_lazy_bootstrap_failure_returns_503_only_for_api(client, monkeypatch):
     assert r.status_code == 503 and "Sunucu" in r.json()["detail"]
     monkeypatch.setattr(b, "ensure_ready", lambda: None)
     assert client.get("/api/health").status_code == 200
+
+
+def test_vercel_requirements_match_production_pins():
+    """The flat root requirements.txt (Vercel) must pin exactly what the Docker image uses, plus onnx."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+
+    def pins(p):
+        lines = (ln.split("#")[0].strip() for ln in p.read_text(encoding="utf-8").splitlines())
+        return {ln for ln in lines if ln}
+    vercel, prod = pins(root / "requirements.txt"), pins(root / "backend" / "requirements-prod.txt")
+    assert not any(ln.startswith("-") for ln in vercel)   # no -r / -e / options: Vercel cannot parse them
+    assert vercel == prod | {"onnx==1.23.2"}

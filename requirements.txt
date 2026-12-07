@@ -1,4 +1,19 @@
-# Python dependencies for the Vercel Function (api/index.py). Same pins as the Docker image, plus onnx,
-# which builds the low-memory query encoder from the public model on cold start.
--r backend/requirements-prod.txt
+# Vercel Function dependencies (api/index.py): backend/requirements-prod.txt plus onnx (builds the query
+# encoder on cold start). Kept flat: Vercel's parser rejects '-r' includes. tests/test_deploy.py checks the sync.
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+websockets==17.4
+SQLAlchemy==2.1.10
+psycopg[binary]==3.3.9
+pydantic[email]==2.14.4
+email-validator==2.4.0
+argon2-cffi==25.1.0
+PyJWT==2.15.1
+requests==2.34.2
+certifi>=2026.11.20
+numpy==2.5.5
+pandas==3.1.2
+pyarrow==26.0.1
+onnxruntime==1.32.0
+sentencepiece==0.2.3
 onnx==1.23.2
