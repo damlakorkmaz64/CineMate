@@ -12,7 +12,7 @@ def test_spec_examples():
     assert i.reference_phrases == ["interstellar"] and i.obscure
 
     i = parse("Karanlık atmosferli, güçlü kadın karakterlerin olduğu bir film arıyorum.")
-    assert {"dark", "atmospheric", "strong female lead"} <= set(i.themes)
+    assert {"dark", "atmospheric", "heroine"} <= set(i.themes)
 
     i = parse("Bugün üzgünüm, beni neşelendirecek bir film istiyorum.")
     assert i.mood == "uplift" and "feel-good" in i.themes and "depressing" in i.avoid_themes

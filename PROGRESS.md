@@ -13,8 +13,13 @@ Updated after each phase. Newest first.
 * New **synthetic matching benchmark** (`ml/evaluate_matching.py`, taste-twin splits, SVD retrained without
   the evaluated users). It found and fixed a bias: like-minded users with different watched films were
   penalised by the liked-overlap component (disjoint-split MRR 0.34 → 0.73 on a 40-user smoke run).
+* Matching benchmark (300 users): full score MRR 0.960 (overlap) / 0.544 (disjoint, no common films), where
+  co-watch measures fall to chance (0.004). Pairs with 0–2 common films never score ≥ 80%.
+* Natural-language quality pass on real requests: fixed parser tags missing from the genome, soft-AND of
+  requested concepts, mood averaging, and a hidden-gems definition (details in MODEL_REPORT.md §1.2–1.3).
 * Frontend tests: Vitest (17) and Playwright E2E on local Edge, desktop and mobile (12). Real-data pytest
-  suite (7) added. All suites green; see TEST_REPORT.md.
+  suite (12) added. All suites green: pytest 61, Vitest 17, E2E 12; see TEST_REPORT.md.
+* CSP fix: 4% of posters come from `thumb.wikimedia.org` and were blocked.
 * Bugs found and fixed by tests: onboarding 500 (rated + favourite), timezone-less timestamps, star widget
   0.5★ vs. API 1–5, keyboard clear at 5★, rating race on the film page, missing accessible name on the
   mobile "Öner" button, English genre names in demo bios, Turkish grammar in joint reasons.

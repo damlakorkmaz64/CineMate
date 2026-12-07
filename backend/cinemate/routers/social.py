@@ -119,7 +119,7 @@ def discover(limit: int = Query(10, ge=1, le=30), user: User = Depends(current_u
         p = profs[u.id]
         if p.size < 3:
             continue
-        scored.append((compatibility(me, p)["score"], u))
+        scored.append((compatibility(me, p)["exact"], u))
     scored.sort(key=lambda x: -x[0])
     # mostly best matches, plus a little exploration so the deck is not an echo chamber
     head = scored[: max(1, int(limit * 0.8))]

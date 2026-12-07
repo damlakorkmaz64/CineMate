@@ -17,7 +17,14 @@ import numpy as np
 
 from .catalog import Catalog
 from .models import mmr, zscore
-from .query_parser import Intent, fold, parse
+from .query_parser import MOOD_TAGS, Intent, fold, parse
+
+# "Hidden gems": outside the ~15% most-rated films (every genome film is already fairly well known, so a
+# lower cap leaves mostly TV mini-series and films with too few ratings to judge), with enough ratings
+# for the quality signal to mean something.
+GEM_MAX_POP = 0.85
+GEM_MIN_RATINGS = 50
+LONG_FORM_MIN = 200  # minutes; mostly TV mini-series in MovieLens, softly demoted unless asked for
 
 GENRE_TR = {"Action": "Aksiyon", "Adventure": "Macera", "Animation": "Animasyon", "Children": "Aile", "Comedy": "Komedi", "Crime": "Suç",
             "Documentary": "Belgesel", "Drama": "Dram", "Fantasy": "Fantastik", "Film-Noir": "Kara Film", "Horror": "Korku", "IMAX": "IMAX",
@@ -205,7 +212,7 @@ def hard_mask(cat: Catalog, f: Filters, t: UserTaste, extra_exclude: set[int] = 
     if f.min_rating:
         m &= cat.bayes >= f.min_rating
     if f.hidden_gems:
-        m &= cat.pop_pct <= 0.6
+        m &= (cat.pop_pct <= GEM_MAX_POP) & (cat.num_ratings >= GEM_MIN_RATINGS)
     excl = set(t.not_interested) | set(extra_exclude)
     if not f.include_watched:
         excl |= t.seen
@@ -225,7 +232,14 @@ class QueryRelevance:
 def query_relevance(cat: Catalog, intent: Intent) -> QueryRelevance | None:
     n = cat.n
     parts: list[np.ndarray] = []
-    tags: dict[str, float] = {t: 1.0 for t in intent.themes if t in cat.tag_index}
+    # Explicit themes from the TR/EN dictionary: each requested *concept* gets weight 2.0, split across its
+    # synonym tags, so "dark + strong female lead" is not dominated by whichever concept has more synonyms.
+    # Zero-shot projected tags (similarity 0.42-0.6) only refine them.
+    tags: dict[str, float] = {}
+    for group in intent.theme_groups or [[t] for t in intent.themes]:
+        g = [t for t in group if t in cat.tag_index]
+        for t in g:
+            tags[t] = tags.get(t, 0.0) + 2.0 / len(g)
     sem = None
     text = intent.text.strip()
     if text and cat.embedder is not None and cat.text_emb is not None:
@@ -237,11 +251,26 @@ def query_relevance(cat: Catalog, intent: Intent) -> QueryRelevance | None:
             for j in np.argsort(-sims)[:12]:
                 name = cat.tag_names[j]
                 if sims[j] >= 0.42 and not NOISY_TAG.search(name) and name not in tags and len(tags) < 10:
-                    tags[name] = float(sims[j])
-    if tags:
-        G, names = cat.genome_cols(list(tags))
-        w = np.array([tags[t] for t in names], dtype=np.float32)
-        parts.append(0.7 * zscore(G @ (w / w.sum())))
+                    tags[name] = 0.5 * float(sims[j])  # refinements: below any explicitly requested tag
+    # Explicit concepts: a concept's score is its best synonym tag (max); concepts are combined as a soft AND
+    # (mean + min), so "dark AND strong female lead" needs both rather than excelling at the common one.
+    concepts = []
+    mood_tags = set(MOOD_TAGS.get(intent.mood, [])) if intent.mood else set()
+    for group in intent.theme_groups or [[t] for t in intent.themes]:
+        g = [t for t in group if t in cat.tag_index]
+        if g:
+            G = cat.genome_cols(g)[0]
+            # synonyms ("dark", "bleak") are alternatives -> max; a mood's tags describe it together -> mean
+            concepts.append(G.mean(1) if set(g) <= mood_tags else G.max(1))
+    explicit = set(t for grp in (intent.theme_groups or [[t] for t in intent.themes]) for t in grp)
+    if concepts:
+        C = np.stack(concepts, 1).astype(np.float32)
+        parts.append(0.7 * zscore(0.5 * C.mean(1) + 0.5 * C.min(1)))
+    projected = {t: w for t, w in tags.items() if t not in explicit}
+    if projected:
+        G, names = cat.genome_cols(list(projected))
+        w = np.array([projected[t] for t in names], dtype=np.float32)
+        parts.append((0.35 if concepts else 0.7) * zscore(G @ (w / w.sum())))
     refs = resolve_titles(cat, intent.reference_phrases)
     if refs:
         csim = (cat.content @ cat.content[refs].T).mean(1)
@@ -276,6 +305,11 @@ def recommend(cat: Catalog, t: UserTaste, query: str | None = None, filters: Fil
         score = 1.0 * zscore(qr.score) + 0.35 * zscore(pers.score) + 0.2 * quality + prior
     else:
         score = zscore(pers.score) + 0.15 * quality + prior
+    if f.hidden_gems:  # "lesser-known but loved": lean on quality more
+        score = score + 0.3 * quality
+    if not f.runtime_min:
+        score = score - 1.5 * (cat.runtimes > LONG_FORM_MIN)
+    score = score - 0.5 * (cat.years <= 0)  # no release year: usually a TV/doc entry with little metadata
     score = np.where(mask, score, -np.inf)
     n_ok = int(mask.sum())
     if n_ok == 0:

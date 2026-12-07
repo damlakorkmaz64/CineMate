@@ -120,3 +120,6 @@ Known limitations:
 * Wikidata or Wikipedia coverage is lower for older and non-English films, so runtime, cast or overview can be
   missing. The recommender treats a missing runtime as "unknown": a film with no runtime is excluded
   when you set a runtime filter, so the filter is never violated.
+* MovieLens includes some TV miniseries and documentary series. Wikidata sometimes gives their per-episode
+  runtime (e.g. *Taken*, 2002: 88 min), so a runtime filter cannot always tell them apart from films. Works
+  over 200 minutes and entries without a year are softly demoted in recommendations.

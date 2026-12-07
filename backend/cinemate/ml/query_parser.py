@@ -66,18 +66,18 @@ THEMES = {
     "twist": ["twist ending", "plot twist"], "sasirtici": ["twist ending", "plot twist"],
     "psikolojik": ["psychological", "psychology", "mental illness"], "psychological": ["psychological"],
     "karanlik": ["dark", "atmospheric", "bleak"], "dark": ["dark"], "atmosfer": ["atmospheric"],
-    "guclu kadin": ["strong female lead", "female power"], "strong female": ["strong female lead", "female power"],
-    "kadin karakter": ["strong female lead"], "zaman yolculugu": ["time travel"], "time travel": ["time travel"],
+    "guclu kadin": ["heroine", "kick-butt women", "women"], "strong female": ["heroine", "kick-butt women", "women"],
+    "kadin karakter": ["heroine", "women"], "female lead": ["heroine", "women"], "zaman yolculugu": ["time travel"], "time travel": ["time travel"],
     "uzay": ["space", "space travel", "astronauts"], "space": ["space", "space travel"],
     "distopya": ["dystopia"], "dystopi": ["dystopia"], "yapay zeka": ["artificial intelligence"], "robot": ["robots"],
     "gercek hikaye": ["based on a true story", "true story"], "true story": ["based on a true story"],
     "akil oyunu": ["mindfuck", "complicated", "nonlinear"], "kafa yakan": ["mindfuck", "cerebral", "complicated"],
     "mind-bending": ["mindfuck", "cerebral"], "mind bending": ["mindfuck", "cerebral"],
-    "duygusal": ["emotional", "touching", "tearjerker"], "aglatan": ["tearjerker", "sad"], "huzunlu": ["sad", "melancholic"],
+    "duygusal": ["emotional", "touching", "tear jerker"], "aglatan": ["tear jerker", "sad"], "huzunlu": ["sad", "melancholic"],
     "eglenceli": ["funny", "entertaining", "fun movie"], "fun": ["fun movie", "funny", "entertaining"],
     "sicak": ["feel-good", "heartwarming"], "feel good": ["feel-good"], "feel-good": ["feel-good"],
     "romantik komedi": ["romantic comedy"], "kara mizah": ["dark comedy", "black comedy"], "dark comedy": ["dark comedy"],
-    "gorsel": ["visually appealing", "stylized", "beautiful cinematography"], "gorsel sölen": ["visually appealing"],
+    "gorsel": ["visually appealing", "stylized", "beautifully filmed"], "gorsel sölen": ["visually appealing"],
     "gorsel solen": ["visually appealing", "visually stunning"], "felsefi": ["philosophical", "thought-provoking"],
     "dusunduren": ["thought-provoking", "philosophical"], "thought-provoking": ["thought-provoking"],
     "intikam": ["revenge"], "revenge": ["revenge"], "soygun": ["heist"], "heist": ["heist"],
@@ -98,7 +98,7 @@ MOODS = {
     "thrill": ["heyecan", "adrenalin", "adrenaline", "edge of my seat", "nefes kesen"],
 }
 MOOD_TAGS = {
-    "uplift": ["feel-good", "funny", "uplifting", "heartwarming", "happy ending", "good soundtrack"],
+    "uplift": ["feel-good", "funny", "inspirational", "heartwarming", "happy ending", "good soundtrack"],
     "cozy": ["feel-good", "light", "cute", "funny"],
     "thrill": ["suspense", "tense", "action packed", "fast paced"],
 }
@@ -128,6 +128,7 @@ class Intent:
     country: str | None = None
     reference_phrases: list[str] = field(default_factory=list)
     themes: list[str] = field(default_factory=list)
+    theme_groups: list[list[str]] = field(default_factory=list)  # one group of synonym tags per concept asked for
     avoid_themes: list[str] = field(default_factory=list)
     mood: str | None = None
     obscure: bool = False
@@ -221,15 +222,19 @@ def parse(text: str) -> Intent:
         if re.search(rf"\b{re.escape(phrase)}", t):
             neg = re.search(rf"{re.escape(phrase)}\w*\s*(?:filmi|olan)?\s*{NEG_AFTER}", t) or re.search(rf"\b{NEG_BEFORE}\s+{re.escape(phrase)}", t)
             target = it.avoid_themes if neg else it.themes
-            for tag in tags:
-                if tag not in target:
-                    target.append(tag)
+            new = [tag for tag in tags if tag not in target]
+            target.extend(new)
+            if not neg and new:
+                it.theme_groups.append(new)
     for mood, words in MOODS.items():
         if any(re.search(rf"\b{re.escape(w)}", t) for w in words):
             it.mood = mood
             break
     if it.mood:
-        it.themes += [x for x in MOOD_TAGS[it.mood] if x not in it.themes]
+        mood_new = [x for x in MOOD_TAGS[it.mood] if x not in it.themes]
+        it.themes += mood_new
+        if mood_new:
+            it.theme_groups.append(mood_new)
         it.avoid_themes += [x for x in MOOD_AVOID[it.mood] if x not in it.avoid_themes]
     it.obscure = any(w in t for w in OBSCURE)
     it.popular = not it.obscure and any(re.search(rf"\b{w}", t) for w in POPULAR)

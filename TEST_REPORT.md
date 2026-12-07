@@ -1,13 +1,13 @@
 # Test report
 
-Last full run: **<!-- RUN_DATE -->** on Windows 11, Python 3.12, Node 20.18, Microsoft Edge (Playwright `msedge` channel).
+Last full run: **2026-12-07** on Windows 11, Python 3.12, Node 20.18, Microsoft Edge (Playwright `msedge` channel).
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend unit + API + security (synthetic fixtures) | `pytest -q` in `backend/` | <!-- PYTEST_SYN --> |
-| Backend real-data tests (`-m real`, MovieLens + enrichment) | `pytest -q -m real` | <!-- PYTEST_REAL --> |
-| Frontend unit + component (Vitest, jsdom) | `npm test` | <!-- VITEST --> |
-| Browser E2E (Playwright, desktop 1360×860 + mobile 390×844 touch) | `npm run e2e` | <!-- E2E --> |
+| Backend unit + API + security (synthetic fixtures) | `pytest -q` in `backend/` | ✅ 49 passed |
+| Backend real-data tests (`-m real`, MovieLens + enrichment) | `pytest -q -m real` | ✅ 12 passed |
+| Frontend unit + component (Vitest, jsdom) | `npm test` | ✅ 17 passed |
+| Browser E2E (Playwright, desktop 1360×860 + mobile 390×844 touch) | `npm run e2e` | ✅ 12 passed (6 scenarios × 2 viewports) |
 | Type check + production build | `npm run build` | ✅ |
 | Dependency audit (runtime) | `npm audit --omit=dev` | 0 vulnerabilities |
 | Recommender offline evaluation | `python -m cinemate.ml.evaluate` | see MODEL_REPORT.md |
@@ -27,7 +27,7 @@ deprecation (Starlette's TestClient on httpx), not from CineMate code.
 | `test_matching.py` | 6 | Similar taste beats opposite taste; rating agreement uses stars, not co-watching (same films and opposite ratings → no match); sparse profiles are not over-confident; significance weighting; symmetry and score bounds; explanations. |
 | `test_security.py` | 4 | Argon2 hashing and verification, JWT round-trip and tampering, input cleaning, rate limiter window. |
 | `test_api.py` | 20 | Register, login, logout and `/me`; validation messages; login rate limit; unauthenticated access; **CSRF header required**; tampered cookie; security headers and CSP; **SQL injection inert** in search; movie detail and similar; diary, lists, onboarding (plus a regression test for the duplicate rated+favourite 500); recommendations; **under-18 cannot use discovery**; discovery opt-in; full match → message → WebSocket push → read receipts → joint recommendations → shared list → unmatch closes messaging; non-participants get 404; **WebSocket rejects foreign Origin and anonymous**; demo auto-like; **private profile and hidden history**; export and hard delete; logout-all revokes old tokens; timestamps are timezone-aware. |
-| `test_real.py` | 7 | On the real catalogue: shape; films similar to Interstellar are mostly sci-fi; "90lar suç filmi, korku olmasın" returns only 1990s Crime without Horror, each with reasons; "2 saatten kısa" never returns a film over 120 min or with unknown runtime; "Interstellar gibi ama daha az bilinen" excludes watched and reference films and is less popular than the reference; horror-lover vs family-lover recommendations differ; a horror fan matches another horror fan ≥ 15 points higher than a family-film fan. |
+| `test_real.py` | 12 | On the real catalogue: every poster host is allowed by the CSP; every parser tag exists in the genome; "güçlü kadın karakterli" returns female-led films; "karanlık atmosferli, güçlü kadın karakterli" satisfies both concepts; "bugün üzgünüm, beni neşelendir" returns feel-good, not dark, films; shape; films similar to Interstellar are mostly sci-fi; "90lar suç filmi, korku olmasın" returns only 1990s Crime without Horror, each with reasons; "2 saatten kısa" never returns a film over 120 min or with unknown runtime; "Interstellar gibi ama daha az bilinen" excludes watched and reference films and is less popular than the reference; horror-lover vs family-lover recommendations differ; a horror fan matches another horror fan ≥ 15 points higher than a family-film fan. |
 
 ### Frontend (`frontend/src/**/*.test.ts(x)`)
 
@@ -59,6 +59,11 @@ E2E runs against an isolated server (`cinemate.e2e_server`, throw-away `data/e2e
 | Playwright | The star widget allowed 0.5★, which the API rejects (1–5); the first key press failed with 422 and later presses were lost | Minimum non-zero rating is 1 in the widget; unit and E2E tests |
 | Playwright | Rapid rating changes on the film page could be reverted by slower responses; rating before the session loaded showed "log in first" | Optimistic update with latest-request-wins; stars read-only until auth resolves |
 | Playwright | The mobile "Öner" button had no accessible name (icon only) | `aria-label` |
+| Real-data review | The parser mapped five phrases to genome tags that do not exist (e.g. "strong female lead"), so they were silently ignored | Corrected vocabulary; a test checks every parser tag exists |
+| Real-data review | Multi-concept requests behaved like OR ("dark" swamped "strong female lead"); "cheer me up" surfaced dark comedies via "funny" | Concept groups with soft-AND; mood tags averaged; regression tests |
+| Real-data review | "Lesser-known" results were mostly TV miniseries and films with very few ratings | Hidden-gem definition (outside the top 15%, ≥ 50 ratings, quality boost); long-form and no-year demotion |
+| Real-data review (browser console) | 590 posters (4%) are served from `thumb.wikimedia.org`, which the CSP blocked | Host added to `img-src`; a test checks every poster host against the CSP |
+| Matching benchmark | Rounded scores tied at the 98% cap, so ranking among top candidates was arbitrary | Ranking uses the unrounded score |
 | Matching benchmark | Friends with the same taste but different watched films were penalised by the liked-overlap component (MRR 0.34) | Liked-overlap weight shrunk by co-watched count (MRR 0.73) |
 | Real-data review | Demo bios used English genre names; joint-recommendation reasons used third person for "you" | Turkish genre names; second-person grammar |
 

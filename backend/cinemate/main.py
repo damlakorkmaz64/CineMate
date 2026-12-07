@@ -63,7 +63,7 @@ async def security_middleware(request: Request, call_next):
     resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if not path.startswith("/api/docs"):
         resp.headers["Content-Security-Policy"] = (
-            "default-src 'self'; img-src 'self' data: https://upload.wikimedia.org https://image.tmdb.org; "
+            "default-src 'self'; img-src 'self' data: https://upload.wikimedia.org https://thumb.wikimedia.org https://image.tmdb.org; "
             "style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; font-src 'self' data:; "
             "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
     if path.startswith("/api/"):

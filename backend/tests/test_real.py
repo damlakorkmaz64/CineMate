@@ -76,3 +76,49 @@ def test_matching_prefers_similar_taste(real_cat):
     b = build_profile(real_cat, taste(["Alien", "The Thing", "Psycho", "Rosemary's Baby", "Scream", "The Ring"]))
     c = build_profile(real_cat, taste(["Toy Story", "Finding Nemo", "The Lion King", "Up", "Shrek", "Frozen"]))
     assert compatibility(a, b)["score"] > compatibility(a, c)["score"] + 15
+
+
+def test_parser_vocabulary_exists_in_genome(real_cat):
+    """Every genome tag the rule-based parser maps to must exist, or the intent is silently dropped."""
+    from cinemate.ml import query_parser as q
+    tags = set(real_cat.tag_names)
+    used = {t for v in q.THEMES.values() for t in v} | {t for v in q.MOOD_TAGS.values() for t in v} \
+        | {t for v in q.MOOD_AVOID.values() for t in v}
+    assert not sorted(used - tags)
+
+
+def test_strong_female_lead_request(real_cat):
+    res = recommend(real_cat, UserTaste(), "güçlü kadın karakterli bir film", k=10)
+    assert "heroine" in res["intent"]["themes"]
+    cols = [real_cat.tag_names.index(t) for t in ("heroine", "kick-butt women", "women")]
+    rel = np.array([real_cat.genome[real_cat.id_to_idx[m["id"]], cols].max() for m in res["items"]], dtype=float)
+    assert np.median(rel) >= 0.7, [m["title"] for m in res["items"]]
+
+
+def test_combined_concepts_are_anded(real_cat):
+    """'dark AND strong female lead': results must satisfy both, not just the more common concept."""
+    res = recommend(real_cat, UserTaste(), "karanlık atmosferli, güçlü kadın karakterli film", k=10)
+    fem = [real_cat.tag_names.index(t) for t in ("heroine", "kick-butt women", "women")]
+    dark = [real_cat.tag_names.index(t) for t in ("dark", "atmospheric", "bleak")]
+    both = sum(real_cat.genome[real_cat.id_to_idx[m["id"]], fem].max() >= 0.5
+               and real_cat.genome[real_cat.id_to_idx[m["id"]], dark].max() >= 0.5 for m in res["items"])
+    assert both >= 5, [m["title"] for m in res["items"]]
+
+
+def test_uplifting_mood_request(real_cat):
+    """'I'm sad, cheer me up' -> feel-good films, not dark comedies that are merely 'funny'."""
+    res = recommend(real_cat, UserTaste(), "bugün üzgünüm, beni neşelendir", k=10)
+    fg = real_cat.tag_names.index("feel-good")
+    dark = real_cat.tag_names.index("dark")
+    rows = [real_cat.id_to_idx[m["id"]] for m in res["items"]]
+    assert np.median(real_cat.genome[rows, fg]) >= 0.6, [m["title"] for m in res["items"]]
+    assert np.median(real_cat.genome[rows, dark]) <= 0.3
+
+
+def test_every_poster_host_is_allowed_by_csp(real_cat, client):
+    """Posters are hotlinked; a host missing from the CSP silently breaks images (found: thumb.wikimedia.org)."""
+    import re
+    csp = client.get("/api/health").headers["content-security-policy"]
+    img_src = re.search(r"img-src ([^;]+)", csp).group(1).split()
+    hosts = set(real_cat.movies.poster_url.dropna().str.extract(r"^(https://[^/]+)/")[0].dropna())
+    assert hosts and hosts <= set(img_src), hosts - set(img_src)

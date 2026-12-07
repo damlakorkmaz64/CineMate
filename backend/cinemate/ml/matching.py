@@ -117,7 +117,9 @@ def compatibility(a: TasteProfile, b: TasteProfile) -> dict:
     stretched = float(np.clip((raw - 0.45) / 0.40, 0, 1))
     confidence = min(1.0, np.sqrt(min(a.size, b.size) / 30)) * (0.75 + 0.25 * min(1.0, n_common / 10))
     pct = 50 + (stretched * 100 - 50) * confidence
-    return {"score": int(round(float(np.clip(pct, 3, 98)))), "components": {k: (None if v is None else round(v, 3)) for k, v in comps.items()},
+    # "score" is what users see (whole %, clipped 3-98); "exact" keeps the unrounded value for ranking so
+    # many candidates near the cap do not tie
+    return {"score": int(round(float(np.clip(pct, 3, 98)))), "exact": round(float(pct), 4), "components": {k: (None if v is None else round(v, 3)) for k, v in comps.items()},
             "confidence": round(float(confidence), 2), "common_rated": n_common}
 
 

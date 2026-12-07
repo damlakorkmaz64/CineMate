@@ -46,8 +46,20 @@ A request is understood by three cooperating parts. None of them is a generative
    precise because genome relevances are learned from user tagging. For example, "twist ending psychological
    thriller" activates *twist ending*, *psychological*, *mindfuck*, and so on.
 
-Query relevance = 0.45·semantic + 0.7·tag projection + reference similarity (content 0.8 + CF 0.35) +
-0.3·genre match − avoided themes.
+**Combining requested concepts.** Each concept the parser recognises ("karanlık", "güçlü kadın karakter")
+maps to a group of genome tags. A concept's score is its best synonym (max over the group), except for a
+**mood**, whose tags describe it jointly (mean). Concepts are combined as a **soft AND**: ½·mean + ½·min.
+So "dark atmosphere **and** strong female lead" needs both, instead of filling the list with the more
+common "dark" films. Zero-shot projected tags only refine this, at half weight.
+
+Query relevance = 0.45·semantic + 0.7·concepts (soft AND) + 0.35·projected tags + reference similarity
+(content 0.8 + CF 0.35) + 0.3·genre match − avoided themes (e.g. *depressing*, *bleak* for an uplift mood).
+
+Two issues were found while checking real requests and fixed (each now has a regression test in
+`test_real.py`):
+* Five parser targets did not exist in the genome ("strong female lead", "tearjerker", "uplifting", ...) and
+  were silently dropped. All parser vocabulary is now checked against the genome.
+* A plain weighted mean of tags behaved like OR and let "funny" pull dark comedies into "cheer me up".
 
 **Final score with a request:** `1.0·z(query) + 0.35·z(personal) + 0.2·z(quality) + discovery prior`.
 The current request dominates and your history breaks ties. Without a request:
@@ -65,6 +77,10 @@ interested" films.
   through the list.
 * The **discovery mode** shifts the popularity prior (explorer −0.35σ, mainstream +0.25σ). "Az bilinen" or
   "lesser-known" in a request adds a stronger shift.
+* "Hidden gems" / "az bilinen" = outside the 15% most-rated films, with ≥ 50 ratings, plus extra quality weight.
+  (Every genome film is already fairly well known, so a stricter cap left mostly TV miniseries.) Works over
+  200 minutes, mostly miniseries, and entries without a release year are softly demoted unless a long
+  runtime is requested.
 * **Explanations** are generated from the signals that actually drove the score: the reference film and the
   shared genome tags, matched request themes, the most similar liked film, a director or actor you rated
   highly, your favourite genre, or "lesser-known but highly rated". Every item has at least one reason.
@@ -135,8 +151,23 @@ mode, which this offline protocol cannot measure.
 * "eğlenceli bir bilim kurgu, iki saatten kısa" → never a film over 120 minutes or with unknown runtime.
 * "Interstellar gibi ama daha az bilinen" → excludes the reference and watched films; less popular than the reference.
 * A horror fan and a family-film fan get almost disjoint lists (≤ 4 of 20 shared).
+* "güçlü kadın karakterli" → female-led films; "karanlık atmosferli, güçlü kadın karakterli" → films that are both.
+* "bugün üzgünüm, beni neşelendir" → feel-good films (median feel-good relevance ≥ 0.6, dark ≤ 0.3).
+* Every genome tag the parser can emit exists in the genome.
 
-<!-- QUERY_EXAMPLES -->
+**Example requests (new user with no ratings, top 5, real catalogue):**
+
+| Request | Parsed | Top results |
+|---|---|---|
+| “Sonunda ters köşe yapan psikolojik gerilim” | genres: Thriller; themes: twist ending, plot twist, surprise ending, psychological | Memento (2000), The Machinist (2004), Fight Club (1999), Old Boy (2003), Shutter Island (2010) |
+| “İki saatten kısa, eğlenceli bir bilim kurgu” | genres: Sci-Fi; runtime_max: 120; themes: funny, entertaining, fun movie, science | Back to the Future Part II (1989), Back to the Future (1985), Source Code (2011), Edge of Tomorrow (2014), The Time Machine (1960) |
+| “Interstellar benzeri ama daha az bilinen” | references: Interstellar; hidden_gems: True | I Origins (2014), Eva (2011), Cargo (2009), Planet Earth II (2016), Coherence (2013) |
+| “Karanlık atmosferli, güçlü kadın karakterli film” | themes: dark, atmospheric, bleak, heroine | 3 Women (1977), Raise the Red Lantern (1991), Kill Bill: Vol. 2 (2004), The Crow (1994), Onibaba (1964) |
+| “Bugün üzgünüm, beni neşelendir” | mood: uplift; themes: feel-good, funny, inspirational, heartwarming | Intouchables (2011), Forrest Gump (1994), Despicable Me (2010), Amelie (2001), It's a Wonderful Life (1946) |
+| “90lar suç filmi, korku olmasın” | genres: Crime; exclude_genres: Horror; year_min: 1990; year_max: 1999; themes: crime, organized crime, gratuitous violence, crime gone awry | Goodfellas (1990), L.A. Confidential (1997), The Usual Suspects (1995), Reservoir Dogs (1992), Pulp Fiction (1994) |
+| “a slow, beautiful Japanese animated film” | genres: Animation; languages: Japanese; themes: japan, japanese, tokyo, anime | Princess Mononoke (1997), The Tale of Princess Kaguya (2013), Akira (1988), Millennium Actress (2001), Tokyo Godfathers (2003) |
+
+Median latency on a laptop CPU: ~10–25 ms per request (the first request loads the embedding model, ~1.5 s).
 
 ---
 
@@ -170,7 +201,7 @@ About 80% of the deck is the best matches and ~20% exploration, so the deck is n
 No public dataset records which strangers became good film friends, so we use a proxy built from real
 MovieLens histories and **label it as synthetic**:
 
-* Pick N = <!-- N_USERS --> held-out users and **retrain SVD without them** (no leakage through CF factors).
+* Pick N = 300 held-out users and **retrain SVD without them** (no leakage through CF factors).
 * Split each user's ratings into two pseudo-profiles ("taste twins"). For each A_i, rank all B_j by
   compatibility; the twin B_i should come first.
 * **overlap**: each half gets an independent random 70% of the ratings (≈ 50% common films), with Gaussian
@@ -178,7 +209,70 @@ MovieLens histories and **label it as synthetic**:
 * **disjoint**: a 50/50 partition with **no common films**. Only taste generalisation can find the twin, as
   when two like-minded people have watched different films.
 
-<!-- MATCH_TABLE -->
+**overlap** — twin mean score 98.0%, non-twin mean 45.3%
+
+| Method | MRR | Hit@1 | Hit@5 | Hit@10 | Median rank |
+|---|---|---|---|---|---|
+| **CineMate compatibility (full)** | 0.960 | 0.923 | 1.000 | 1.000 | 1 |
+| Rating agreement only | 0.328 | 0.120 | 0.563 | 0.823 | 5 |
+| Taste vector only | 0.949 | 0.923 | 0.983 | 0.993 | 1 |
+| CF vector only | 0.987 | 0.980 | 1.000 | 1.000 | 1 |
+| Liked-film Jaccard only | 0.992 | 0.983 | 1.000 | 1.000 | 1 |
+| Genre only | 0.811 | 0.733 | 0.900 | 0.950 | 1 |
+| Random | 0.020 | 0.000 | 0.017 | 0.030 | 153 |
+
+Non-twin pairs by number of co-rated films (score inflation check):
+
+| Co-rated films | Pairs | Mean score | Std | Share ≥ 80% | Share ≤ 20% |
+|---|---|---|---|---|---|
+| 0 | 1563 | 32.7 | 14.4 | 0.0% | 25.3% |
+| 1-2 | 4242 | 36.6 | 15.3 | 0.0% | 19.2% |
+| 3-9 | 11475 | 43.1 | 17.6 | 0.7% | 12.5% |
+| 10+ | 12620 | 51.8 | 19.5 | 5.5% | 7.8% |
+
+**disjoint** — twin mean score 83.1%, non-twin mean 45.9%
+
+| Method | MRR | Hit@1 | Hit@5 | Hit@10 | Median rank |
+|---|---|---|---|---|---|
+| **CineMate compatibility (full)** | 0.544 | 0.387 | 0.750 | 0.877 | 2 |
+| Rating agreement only | 0.004 | 0.000 | 0.000 | 0.000 | 276 |
+| Taste vector only | 0.601 | 0.490 | 0.733 | 0.807 | 2 |
+| CF vector only | 0.419 | 0.283 | 0.567 | 0.687 | 4 |
+| Liked-film Jaccard only | 0.004 | 0.000 | 0.000 | 0.000 | 267 |
+| Genre only | 0.305 | 0.197 | 0.420 | 0.533 | 9 |
+| Random | 0.018 | 0.003 | 0.010 | 0.020 | 148.5 |
+
+Non-twin pairs by number of co-rated films (score inflation check):
+
+| Co-rated films | Pairs | Mean score | Std | Share ≥ 80% | Share ≤ 20% |
+|---|---|---|---|---|---|
+| 0 | 3499 | 35.1 | 15.0 | 0.0% | 21.5% |
+| 1-2 | 7480 | 41.1 | 16.0 | 0.1% | 14.2% |
+| 3-9 | 13561 | 47.8 | 17.7 | 1.4% | 9.1% |
+| 10+ | 5360 | 54.9 | 18.6 | 7.1% | 5.5% |
+
+**Reading the results**
+
+* **No single signal works in both situations.** Co-watch measures (liked Jaccard, CF) are near-perfect when
+  the two people have rated the same films, but collapse to chance (MRR 0.004) when they have watched
+  different films. The taste vector generalises but is weaker with overlap. The full score is within 3% of
+  the best signal in *overlap* (MRR 0.960, Hit@5 = 100%) and within 10% of the best in *disjoint* (0.544;
+  the twin is in the top 5 for 75% and the top 10 for 88% of 300 candidates). It is the only measure that is
+  strong in both.
+* **Rating agreement alone is a poor identifier** (MRR 0.33). That is expected: with σ = 0.5★ noise many
+  strangers agree about as well as the twin on a few shared films. It is used as one signal, weighted by
+  evidence, not as the score.
+* **No inflated scores from little evidence.** Pairs with 0–2 co-rated films never reach 80% (0.0–0.1%) and
+  average 33–41%. High scores require overlap *and* agreement, or strong taste similarity. The toy example
+  of two identical ratings gives agreement 1.0, but its weight is shrunk to 2/(2+8) = 20% and the confidence
+  factor pulls the final score toward 50%.
+* An earlier version scored zero liked-overlap as evidence *against* a match. It had disjoint MRR 0.34 on a
+  40-user smoke run; shrinking that component by co-watched count fixed it. Ranking now uses the unrounded
+  score: the displayed whole-number percentage ties near the 98% cap.
+
+**Caveat:** taste twins are the same person, so this measures whether the score can recognise *the same
+taste* across different evidence. It does not measure whether strangers become friends. Weights were set by
+design and sanity-checked here, not fitted to this proxy, to avoid overfitting a synthetic target.
 
 ### 2.3 Joint recommendations for a matched pair
 

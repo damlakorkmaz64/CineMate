@@ -58,7 +58,7 @@ def _split(g: pd.DataFrame, scenario: str, rng: np.random.Generator) -> tuple[Us
 
 def _score(method: str, comp: dict, rng: np.random.Generator) -> float:
     if method == "full":
-        return comp["score"] + 1e-6 * rng.random()  # tiny jitter breaks ties fairly
+        return comp["exact"] + 1e-6 * rng.random()  # unrounded value; tiny jitter breaks exact ties fairly
     if method == "random":
         return float(rng.random())
     v = comp["components"].get(method)

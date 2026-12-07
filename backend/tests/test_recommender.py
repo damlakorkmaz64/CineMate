@@ -70,8 +70,12 @@ def test_not_interested_is_never_recommended(cat):
 
 
 def test_hidden_gems_filter(cat):
-    for m in recommend(cat, UserTaste(), "az bilinen bir film", k=10)["items"]:
-        assert cat.pop_pct[cat.id_to_idx[m["id"]]] <= 0.6
+    from cinemate.ml.recommender import GEM_MAX_POP, GEM_MIN_RATINGS
+    items = recommend(cat, UserTaste(), "az bilinen bir film", k=10)["items"]
+    assert items
+    for m in items:
+        i = cat.id_to_idx[m["id"]]
+        assert cat.pop_pct[i] <= GEM_MAX_POP and cat.num_ratings[i] >= GEM_MIN_RATINGS
 
 
 def test_mmr_reduces_redundancy(cat):
